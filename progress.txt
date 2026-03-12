@@ -438,3 +438,18 @@
   - Question ordering managed client-side by array index, mapped to `order: i + 1` on save
   - Global template check (`template.isGlobal`) needed before rendering edit form — API would reject the PUT but better to show friendly message
 ---
+
+## 2026-03-12 - US-032
+- Implemented compare page at /app/(dashboard)/compare/page.tsx
+- Multi-select cycle picker for 2-5 closed cycles with toggle buttons and selected badges
+- Three chart view tabs: Radar Overlay (RadarChart with overlaid datasets per cycle), Grouped Bar (BarChart with grouped bars per dimension), Trend Line (LineChart with dimension as series, cycles as x-axis)
+- Delta summary section showing change from first to last selected cycle per dimension
+- Handles MIN_RESPONSES_NOT_MET and PLAN_LIMIT_EXCEEDED errors with user-friendly messages
+- Files changed:
+  - `apps/web/src/app/(dashboard)/compare/page.tsx` — full compare page with TanStack Query, cycle selector, three Recharts chart views, delta summary
+- **Learnings for future iterations:**
+  - base-ui Tabs component: use `defaultValue` on Tabs root, `value` on TabsTrigger and TabsContent — no controlled state needed for simple tab switching
+  - Compare API query enabled conditionally: `enabled: selectedCycleIds.length >= 2` prevents requests with fewer than 2 cycles
+  - Cycle selector uses toggle-style buttons (not Select dropdown) since multi-select with visual feedback works better for 2-5 item selection
+  - CompareResponse.delta is a Record<string, number> — positive values shown in green, negative in red
+---
