@@ -1,7 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common'
 import { eq, and } from 'drizzle-orm'
 import { db } from '../db'
 import { userProfiles, usersSync } from '../db/schema'
+import type { UpdateFrequencyInput } from '@feedbackloop/zod-schemas'
 
 @Injectable()
 export class UsersService {
@@ -100,5 +105,117 @@ export class UsersService {
       )
 
     return rows
+  }
+
+  async updateFrequency(
+    userId: string,
+    organizationId: string,
+    input: UpdateFrequencyInput,
+  ) {
+    const frequencyDaysMap: Record<string, number> = {
+      weekly: 7,
+      biweekly: 14,
+      monthly: 30,
+      quarterly: 90,
+    }
+
+    const days = input.frequencyDays ?? frequencyDaysMap[input.frequency]
+    const nextFeedbackDueAt = new Date(
+      Date.now() + days * 24 * 60 * 60 * 1000,
+    )
+
+    const [updated] = await db
+      .update(userProfiles)
+      .set({
+        feedbackFrequency: input.frequency,
+        feedbackFrequencyDays: input.frequencyDays ?? null,
+        nextFeedbackDueAt,
+      })
+      .where(
+        and(
+          eq(userProfiles.id, userId),
+          eq(userProfiles.organizationId, organizationId),
+        ),
+      )
+      .returning()
+
+    if (!updated) {
+      throw new NotFoundException()
+    }
+
+    return updated
+  }
+
+  async updateUser(
+    targetUserId: string,
+    organizationId: string,
+    body: { role?: string; managerId?: string | null },
+  ) {
+    // Validate role if provided
+    const validRoles = ['admin', 'manager', 'member'] as const
+    if (body.role && !validRoles.includes(body.role as (typeof validRoles)[number])) {
+      throw new BadRequestException('Invalid role')
+    }
+
+    // Validate target user exists in same org
+    const [target] = await db
+      .select({ id: userProfiles.id })
+      .from(userProfiles)
+      .where(
+        and(
+          eq(userProfiles.organizationId, organizationId),
+          eq(userProfiles.id, targetUserId),
+        ),
+      )
+
+    if (!target) {
+      throw new NotFoundException()
+    }
+
+    // Validate managerId references a user in the same org
+    if (body.managerId) {
+      const [manager] = await db
+        .select({ id: userProfiles.id })
+        .from(userProfiles)
+        .where(
+          and(
+            eq(userProfiles.organizationId, organizationId),
+            eq(userProfiles.id, body.managerId),
+          ),
+        )
+
+      if (!manager) {
+        throw new BadRequestException('Manager not found in organization')
+      }
+    }
+
+    const updateData: Record<string, unknown> = {}
+    if (body.role) {
+      updateData.role = body.role as 'admin' | 'manager' | 'member'
+    }
+    if (body.managerId !== undefined) {
+      updateData.managerId = body.managerId
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return target
+    }
+
+    const [updated] = await db
+      .update(userProfiles)
+      .set(updateData)
+      .where(
+        and(
+          eq(userProfiles.organizationId, organizationId),
+          eq(userProfiles.id, targetUserId),
+        ),
+      )
+      .returning()
+
+    if (!updated) {
+      throw new NotFoundException()
+    }
+
+    return updated
   }
 }
