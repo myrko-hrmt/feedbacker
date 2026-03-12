@@ -156,3 +156,15 @@
   - Only aggregate questionResponses where rating IS NOT NULL — text answers don't contribute to dimension averages
   - Group completed cycles first, then iterate per-cycle to check response counts before aggregating dimensions
 ---
+
+## 2026-03-12 - US-013
+- Implemented GET /api/analytics/org (admin only) and GET /api/analytics/reports/:userId (admin or manager of direct report)
+- Files changed:
+  - `apps/api/src/modules/analytics.controller.ts` — added org and reports/:userId endpoints with role-based access control
+  - `apps/api/src/modules/analytics.service.ts` — added getOrgAnalytics() with org-wide dimension averages, cycle completion rates, and total response count
+- **Learnings for future iterations:**
+  - `GET /api/analytics/reports/:userId` reuses `getPersonalAnalytics()` — no need to duplicate the per-cycle per-dimension aggregation logic
+  - Access control for reports: `requireAdminOrManagerOf()` checks caller role then verifies target is a direct report (managerId = callerId) for managers
+  - Org analytics uses `isNotNull()` from drizzle-orm for filtering non-null ratings — cleaner than raw SQL `IS NOT NULL`
+  - Cycle completion rate: use SQL CASE inside count() for conditional aggregation, then compute percentage in JS
+---
