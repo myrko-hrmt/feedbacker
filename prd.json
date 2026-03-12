@@ -1,0 +1,646 @@
+{
+  "project": "FeedbackLoop",
+  "branchName": "ralph/feedbackloop-v1",
+  "description": "Multi-tenant B2B SaaS platform for collecting, analyzing, and comparing structured employee feedback — full v1 implementation across API and frontend",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Organizations service — GET and PATCH current org",
+      "description": "As an admin, I want to view and update my organization's settings so I can manage the org profile.",
+      "acceptanceCriteria": [
+        "GET /api/organizations/current returns current org details from session.user.organizationId",
+        "PATCH /api/organizations/current updates org name (admin only via @Roles('admin'))",
+        "Non-admin users get NotFoundException on PATCH",
+        "OrganizationsService queries filter by organizationId",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "Users service — GET /users/me and GET /users",
+      "description": "As an authenticated user, I want to view my profile and as an admin I want to list org users.",
+      "acceptanceCriteria": [
+        "GET /api/users/me returns current user profile joined with neon_auth.users_sync (email, name) — creates profile on first access if not exists",
+        "GET /api/users returns all user profiles in the organization (admin sees all, manager sees direct reports via managerId filter)",
+        "Only admin and manager roles can access GET /api/users via @Roles decorator",
+        "All queries filter by organizationId",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Users service — PATCH frequency and role/manager assignment",
+      "description": "As an employee, I want to set my feedback frequency. As an admin, I want to assign roles and managers.",
+      "acceptanceCriteria": [
+        "PATCH /api/users/me/frequency accepts body validated by UpdateFrequencySchema from packages/zod-schemas",
+        "Updates feedbackFrequency, feedbackFrequencyDays, and recalculates nextFeedbackDueAt on user_profiles",
+        "PATCH /api/users/:id (admin only) can update role and managerId fields",
+        "Role must be one of: admin, manager, member",
+        "managerId must reference a valid user in the same organization",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "Templates service — CRUD endpoints",
+      "description": "As an admin, I want to create, list, update, and delete question templates for my organization.",
+      "acceptanceCriteria": [
+        "GET /api/templates returns global templates (isGlobal=true) plus org-specific templates filtered by organizationId",
+        "POST /api/templates creates a new org-scoped template with isGlobal=false (admin only)",
+        "PUT /api/templates/:id updates template name, category, and questions array (admin only, org-scoped only — cannot edit globals)",
+        "DELETE /api/templates/:id deletes org-scoped template (admin only, cannot delete globals)",
+        "Cross-org template access returns NotFoundException",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "Templates service — clone endpoint and global template seeding",
+      "description": "As an admin, I want to clone global templates and have system templates pre-seeded.",
+      "acceptanceCriteria": [
+        "POST /api/templates/:id/clone creates an org-scoped copy of a template with isGlobal=false, copying all questions",
+        "Cloned template gets new UUID, new organizationId, and createdBy set to current user",
+        "All questions are duplicated with new IDs referencing the cloned template",
+        "Create a seed script or migration that inserts 4 global templates: 'Quarterly Performance Review' (performance), 'Leadership 360' (leadership), 'Peer Feedback — Engineering' (peer), '30-Day New Hire Check-in' (onboarding) — each with 5-8 questions across dimensions",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Cycles service — create, list, get, update",
+      "description": "As an admin or manager, I want to create and manage feedback cycles.",
+      "acceptanceCriteria": [
+        "POST /api/cycles creates a cycle with status 'draft' — input validated by CreateCycleSchema from packages/zod-schemas",
+        "Cycle scoped to session.user.organizationId with createdBy set to session.user.id",
+        "GET /api/cycles returns org cycles sorted by createdAt desc — managers see only their created cycles, admins see all",
+        "GET /api/cycles/:id returns cycle detail with counts: total requests, completed, pending, expired",
+        "PATCH /api/cycles/:id updates name, startsAt, endsAt, templateId (only in draft status)",
+        "Only admin and manager roles can access via @Roles decorator",
+        "Cross-org cycle access returns NotFoundException",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "Cycles service — activate endpoint with request generation",
+      "description": "As an admin or manager, I want to activate a draft cycle so feedback requests are generated.",
+      "acceptanceCriteria": [
+        "PATCH /api/cycles/:id/activate transitions status from draft to active",
+        "Returns 422 if cycle is not in draft status",
+        "Generates one feedbackRequests row per reviewer-reviewee pair based on cycle type and org members",
+        "Each request gets unique UUID token, status 'pending', dueAt from cycle endsAt",
+        "For anonymous/pulse cycle types: isAnonymous forced to true on all generated requests",
+        "Returns the activated cycle with generated request count",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": "Email notification queuing handled separately in US-017"
+    },
+    {
+      "id": "US-008",
+      "title": "Cycles service — close endpoint with frequency recalculation",
+      "description": "As an admin or manager, I want to close an active cycle so analytics become available.",
+      "acceptanceCriteria": [
+        "PATCH /api/cycles/:id/close transitions status from active to closed",
+        "Returns 422 if cycle is not in active status",
+        "All pending and in_progress requests for this cycle transition to expired",
+        "Recalculates nextFeedbackDueAt for all participants: now + their frequency interval (weekly=7d, biweekly=14d, monthly=30d, quarterly=90d, or custom feedbackFrequencyDays)",
+        "Returns the closed cycle",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "Requests service — list pending requests for current user",
+      "description": "As an employee, I want to see my pending feedback requests.",
+      "acceptanceCriteria": [
+        "GET /api/requests returns all feedbackRequests where reviewerId = current user and status in ('pending', 'in_progress')",
+        "Each request includes: reviewee name (joined from users_sync), cycle name (joined from feedback_cycles), dueAt, token, feedbackType",
+        "GET /api/requests/:id returns single request detail with same joins",
+        "Results filtered by organizationId",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "Responses service — GET by-token (public endpoint)",
+      "description": "As a reviewer, I want to fetch feedback form data using my unique token.",
+      "acceptanceCriteria": [
+        "GET /api/responses/by-token/:token is decorated with @AllowAnonymous()",
+        "Returns request details + template questions (joined through cycle -> template -> questions, ordered by questions.order)",
+        "Returns 404 if token does not exist",
+        "Returns 410 Gone if request status is expired or cycle status is closed",
+        "Returns 409 Conflict if request status is completed",
+        "Response includes: revieweeName, cycleName, questions array with id/text/type/options/dimension/isRequired",
+        "Typecheck passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "Responses service — POST submit feedback (public endpoint)",
+      "description": "As a reviewer, I want to submit my feedback answers via a token-based form.",
+      "acceptanceCriteria": [
+        "POST /api/responses/submit is decorated with @AllowAnonymous()",
+        "Input validated by SubmitResponseSchema from packages/zod-schemas",
+        "Looks up feedbackRequest by token — returns 404/410/409 same as by-token GET",
+        "Creates one feedbackResponses row — reviewerId set to NULL if request.isAnonymous is true",
+        "Creates one questionResponses row per answer in the answers array",
+        "Updates request status to 'completed' and sets completedAt to current timestamp",
+        "Returns 201 with { success: true }",
+        "Subsequent submissions with same token return 409 Conflict",
+        "Typecheck passes"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Analytics service — personal analytics endpoint",
+      "description": "As an employee, I want to retrieve my aggregated feedback scores per dimension.",
+      "acceptanceCriteria": [
+        "GET /api/analytics/me returns aggregated scores per dimension for the current user across their completed cycles",
+        "For each dimension: computes average rating and response count from questionResponses joined through feedbackResponses -> feedbackRequests where revieweeId = current user",
+        "Returns ApiErrorCode 'MIN_RESPONSES_NOT_MET' (HTTP 422) if fewer than 3 responses exist for any given cycle",
+        "Groups results by cycle so frontend can render trends over time",
+        "Anonymous response reviewerId is never included in any response payload",
+        "Filters by organizationId",
+        "Typecheck passes"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "Analytics service — org-wide and manager report endpoints",
+      "description": "As an admin, I want org-wide analytics. As a manager, I want analytics for my direct reports.",
+      "acceptanceCriteria": [
+        "GET /api/analytics/org returns org-wide averages per dimension, cycle completion rates (completed/total requests), and response counts (admin only via @Roles('admin'))",
+        "GET /api/analytics/reports/:userId returns analytics for a specific user — manager can only access their direct reports (verified via managerId), admin can access anyone in org",
+        "Individual scores never shown unless response count >= 3 per reviewee per cycle",
+        "Non-admin/non-manager access returns NotFoundException",
+        "All queries filter by organizationId",
+        "Typecheck passes"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "Compare service — compare cycles endpoint",
+      "description": "As an employee, I want to compare my scores across 2-5 completed cycles.",
+      "acceptanceCriteria": [
+        "GET /api/compare accepts query param cycleIds as comma-separated UUIDs, parsed and validated by CompareQuerySchema (2-5 IDs)",
+        "For each cycle: computes average score per dimension for the current user (revieweeId = current user)",
+        "Returns CompareResponse type from packages/types: { cycles: [...], delta: {...} }",
+        "delta is the difference between first and last cycle's average per dimension",
+        "Returns MIN_RESPONSES_NOT_MET if any selected cycle has fewer than 3 responses for the user",
+        "All cycles must belong to the user's organizationId — cross-org returns NotFoundException",
+        "Typecheck passes"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-015",
+      "title": "Compare service — snapshot CRUD endpoints",
+      "description": "As an employee, I want to save, list, and load named comparison snapshots.",
+      "acceptanceCriteria": [
+        "POST /api/compare/snapshots creates a comparison_snapshots row with name, selectedCycleIds (JSONB), and config (JSONB) — scoped to userId and organizationId",
+        "GET /api/compare/snapshots returns all snapshots for current user in current org, sorted by createdAt desc",
+        "GET /api/compare/snapshots/:id returns a single snapshot — returns NotFoundException if not owned by current user or wrong org",
+        "DELETE /api/compare/snapshots/:id deletes a snapshot (owner only)",
+        "Typecheck passes"
+      ],
+      "priority": 15,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-016",
+      "title": "Email service — AWS SES integration with MJML templates",
+      "description": "As a system, I need to send transactional emails via AWS SES with HTML templates.",
+      "acceptanceCriteria": [
+        "EmailService injectable with SESClient configured from AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY env vars",
+        "Method sendFeedbackRequest(to, token, dueAt, revieweeName) sends 'You've been asked for feedback' email with link to {WEB_URL}/respond/{token}",
+        "Method sendReminder(to, token, daysLeft) sends reminder email with appropriate subject (3 days vs 1 day)",
+        "Method sendCycleComplete(to, cycleName) sends 'Feedback cycle complete — view results' email",
+        "Method sendOverdueNudge(to, frequency, nextDueAt) sends overdue nudge email",
+        "All methods use MJML templates compiled to HTML — create at least 4 MJML template files",
+        "Emails sent with From address from AWS_SES_FROM_EMAIL env var",
+        "Typecheck passes"
+      ],
+      "priority": 16,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-017",
+      "title": "Queue service — BullMQ jobs for email dispatch and reminders",
+      "description": "As a system, I need background jobs for sending emails on cycle events and scheduled reminders.",
+      "acceptanceCriteria": [
+        "QueueService uses BullMQ with Redis connection from REDIS_URL env var",
+        "Method queueCycleActivationEmails(cycleId) queues one email job per reviewer in the cycle — called from CyclesService.activate()",
+        "Method queueCycleCloseEmails(cycleId) queues emails to cycle creator and all reviewees — called from CyclesService.close()",
+        "Repeatable job 'check-reminders' runs daily: finds feedbackRequests where status='pending' and dueAt is 3 days or 1 day away, queues reminder emails (no duplicates — skip if reminder already sent for that threshold)",
+        "Repeatable job 'check-overdue' runs daily: finds userProfiles where nextFeedbackDueAt <= now, queues nudge emails",
+        "BullMQ worker processes email jobs by calling EmailService methods",
+        "Typecheck passes"
+      ],
+      "priority": 17,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-018",
+      "title": "Billing service — Stripe checkout and webhook",
+      "description": "As an admin, I want to subscribe to a plan via Stripe Checkout and have webhooks update my org's plan.",
+      "acceptanceCriteria": [
+        "POST /api/billing/checkout creates a Stripe Checkout session for the specified plan priceId (admin only) — returns { url } for redirect",
+        "GET /api/billing/subscription returns current org plan, status, and usage counts (user count, active cycle count)",
+        "POST /api/billing/webhook is @AllowAnonymous(), verifies Stripe signature using STRIPE_WEBHOOK_SECRET",
+        "Handles events: invoice.paid (activate/renew plan), customer.subscription.updated (plan change), customer.subscription.deleted (downgrade to free)",
+        "Stores plan status on organization (use a simple plan field or metadata — org table may need extending)",
+        "Typecheck passes"
+      ],
+      "priority": 18,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-019",
+      "title": "Billing guard — plan limit enforcement",
+      "description": "As a system, I need to enforce plan limits on cycle creation and comparison access.",
+      "acceptanceCriteria": [
+        "Create a BillingGuard or helper method that checks org plan limits before allowing actions",
+        "Plan limits: free (5 users, 1 active cycle, no comparison), starter (25 users, 3 active cycles), pro (unlimited), enterprise (unlimited)",
+        "CyclesService.create() checks active cycle count against plan limit — returns PLAN_LIMIT_EXCEEDED (HTTP 402) if exceeded",
+        "CompareService.compare() checks if plan allows comparison — free plan returns PLAN_LIMIT_EXCEEDED",
+        "UsersService or invite flow checks user count against plan limit",
+        "Typecheck passes"
+      ],
+      "priority": 19,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-020",
+      "title": "Auth module — wire up AllowAnonymous decorator and session handling",
+      "description": "As a developer, I need the auth module to properly export decorators and handle session extraction.",
+      "acceptanceCriteria": [
+        "AuthModule in apps/api/src/modules/auth/ properly imports and re-exports from @thallesp/nestjs-better-auth",
+        "Verify @AllowAnonymous() decorator exists at apps/api/src/common/decorators/allow-anonymous.decorator.ts (create if missing)",
+        "Verify @Roles() decorator exists at apps/api/src/common/decorators/ and works with RoleGuard",
+        "RoleGuard reads user role from session and compares against @Roles() metadata — returns NotFoundException (not ForbiddenException) on mismatch",
+        "@Session() decorator properly extracts UserSession with user.id and user.organizationId",
+        "Typecheck passes"
+      ],
+      "priority": 20,
+      "passes": false,
+      "notes": "This may already be partially handled by nestjs-better-auth — verify and fill gaps"
+    },
+    {
+      "id": "US-021",
+      "title": "Frontend — auth pages (sign-in, sign-up)",
+      "description": "As a user, I want sign-in and sign-up pages to access the platform.",
+      "acceptanceCriteria": [
+        "Create /app/(auth)/sign-in/page.tsx with email/password form using Better Auth client from lib/auth-client.ts",
+        "Create /app/(auth)/sign-up/page.tsx with registration form",
+        "Both pages use shadcn/ui card, input, button, label components",
+        "Successful auth redirects to /dashboard",
+        "Show error toast (sonner) on failed auth attempts",
+        "Centered single-column layout",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 21,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-022",
+      "title": "Frontend — dashboard layout with sidebar navigation",
+      "description": "As an authenticated user, I want a dashboard layout with sidebar navigation.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/layout.tsx with sidebar navigation and main content area",
+        "Sidebar links: Dashboard (/dashboard), Cycles (/dashboard/cycles), Templates (/dashboard/templates), Compare (/dashboard/compare), Analytics (/dashboard/analytics), Users (/dashboard/users), Settings (/dashboard/settings)",
+        "Show only relevant links based on user role (admin sees all, manager sees cycles/analytics/dashboard, member sees dashboard/compare)",
+        "Display current user name and avatar in sidebar header",
+        "Redirect to /auth/sign-in if not authenticated (check session via auth client)",
+        "Use shadcn/ui sheet component for mobile sidebar toggle",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 22,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-023",
+      "title": "Frontend — personal dashboard page (pending requests + next due)",
+      "description": "As an employee, I want to see my pending feedback requests and next due date on my dashboard.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/dashboard/page.tsx",
+        "Fetch pending requests via GET /api/requests using TanStack Query",
+        "Display pending requests as card list: reviewee name, cycle name, due date, 'Respond' button linking to /respond/{token}",
+        "Display next feedback due date from GET /api/users/me profile data",
+        "Show skeleton loading states while data loads",
+        "Empty state message when no pending requests",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 23,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-024",
+      "title": "Frontend — personal dashboard charts (radar + trend line)",
+      "description": "As an employee, I want to see my feedback scores on a radar chart and trend line.",
+      "acceptanceCriteria": [
+        "Add to /app/(dashboard)/dashboard/page.tsx: fetch personal analytics via GET /api/analytics/me using TanStack Query",
+        "Render Recharts RadarChart showing latest cycle scores by dimension (communication, leadership, technical, teamwork, innovation, accountability, growth)",
+        "Render Recharts LineChart showing score averages across last N cycles as trend line",
+        "Handle MIN_RESPONSES_NOT_MET error gracefully — show message 'Not enough responses yet (minimum 3 required)'",
+        "Charts are responsive and render in card components",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 24,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-025",
+      "title": "Frontend — feedback frequency picker on dashboard",
+      "description": "As an employee, I want to view and change my feedback frequency inline on my dashboard.",
+      "acceptanceCriteria": [
+        "Add frequency picker component to dashboard page",
+        "Display current frequency (weekly/biweekly/monthly/quarterly) as select dropdown",
+        "Optional custom days input shown when appropriate",
+        "On change: calls PATCH /api/users/me/frequency with UpdateFrequencySchema-validated body",
+        "Shows success toast on save, error toast on failure",
+        "Invalidates user profile query cache after successful update",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 25,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-026",
+      "title": "Frontend — cycles list page",
+      "description": "As an admin or manager, I want to see all feedback cycles in my organization.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/cycles/page.tsx",
+        "Fetch cycles via GET /api/cycles using TanStack Query",
+        "Display cycles in a table or card grid: name, type badge, status badge (draft=gray, active=green, closed=blue), date range, completion progress bar",
+        "'New Cycle' button links to /dashboard/cycles/new",
+        "Each cycle row links to /dashboard/cycles/[id]",
+        "Skeleton loading state",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 26,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-027",
+      "title": "Frontend — create cycle form",
+      "description": "As an admin or manager, I want a form to create a new feedback cycle.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/cycles/new/page.tsx",
+        "Form fields: name (input), type (select: 360/peer/manager/self/upward), start date (input type=date), end date (input type=date), template (select dropdown populated from GET /api/templates)",
+        "Client-side validation using CreateCycleSchema from packages/zod-schemas",
+        "On submit: POST /api/cycles, redirect to /dashboard/cycles/[id] on success",
+        "Show toast notification (sonner) on success/error",
+        "Cancel button returns to /dashboard/cycles",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 27,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-028",
+      "title": "Frontend — cycle detail page with activate/close actions",
+      "description": "As an admin or manager, I want to view cycle details and activate or close the cycle.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/cycles/[id]/page.tsx",
+        "Fetch cycle detail via GET /api/cycles/:id using TanStack Query",
+        "Display: cycle name, type, status, date range, template name, request stats (total/completed/pending/expired)",
+        "Show progress bar for completion percentage",
+        "'Activate' button visible when status=draft — calls PATCH /api/cycles/:id/activate, shows confirmation dialog first",
+        "'Close' button visible when status=active — calls PATCH /api/cycles/:id/close, shows confirmation dialog first",
+        "Invalidate cycles query cache after status change",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 28,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-029",
+      "title": "Frontend — public feedback form at /respond/[token]",
+      "description": "As a reviewer, I want a fully styled feedback form that works without logging in.",
+      "acceptanceCriteria": [
+        "Create /app/(public)/respond/[token]/page.tsx — no auth layout wrapper",
+        "Fetch form data via GET /api/responses/by-token/:token",
+        "Render all question types: rating (1-5 star or number selector), text (textarea), single_choice (radio group), multi_choice (checkbox group), scale/NPS (0-10 scale)",
+        "Mark required questions with asterisk, validate before submit",
+        "Submit via POST /api/responses/submit with SubmitResponseSchema-validated payload",
+        "Show success page after submission with 'Thank you' message",
+        "Handle error states: 404 (invalid token), 410 (expired), 409 (already submitted) with appropriate messages",
+        "Centered single-column layout, responsive",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 29,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-030",
+      "title": "Frontend — templates list page",
+      "description": "As an admin, I want to browse global and org templates.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/templates/page.tsx",
+        "Fetch templates via GET /api/templates using TanStack Query",
+        "Display templates as cards: name, category badge, isGlobal badge, question count",
+        "Global templates show 'Clone' button — calls POST /api/templates/:id/clone, shows toast on success",
+        "Org templates show 'Edit' link to /dashboard/templates/[id] and 'Delete' button with confirmation dialog",
+        "'Create Template' button for new org template",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 30,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-031",
+      "title": "Frontend — template editor page",
+      "description": "As an admin, I want to edit a template's questions with drag-and-drop reordering.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/templates/[id]/page.tsx",
+        "Fetch template + questions via API",
+        "Display template name and category as editable fields",
+        "List questions in order with fields: text, type (select), dimension (select), isRequired (checkbox), options (for choice types — editable list)",
+        "'Add Question' button appends a new question form",
+        "'Remove' button on each question with confirmation",
+        "Save button calls PUT /api/templates/:id with updated template and questions",
+        "Show toast on save success/error",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 31,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-032",
+      "title": "Frontend — compare page with cycle selector and charts",
+      "description": "As an employee, I want to select 2-5 cycles and compare my scores across dimensions with three chart views.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/compare/page.tsx",
+        "Multi-select dropdown to choose 2-5 completed cycles (fetched from GET /api/cycles filtered to status=closed)",
+        "On selection: fetch comparison data via GET /api/compare?cycleIds=...",
+        "Three view tabs (shadcn/ui tabs component): Radar Overlay, Grouped Bar, Trend Line",
+        "Radar: Recharts RadarChart with one dataset per selected cycle overlaid",
+        "Bar: Recharts BarChart with grouped bars per dimension, one bar per cycle",
+        "Trend: Recharts LineChart with dimension as series, cycles as x-axis",
+        "Handle MIN_RESPONSES_NOT_MET with user-friendly message",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 32,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-033",
+      "title": "Frontend — compare snapshot save/load",
+      "description": "As an employee, I want to save and load named comparison snapshots.",
+      "acceptanceCriteria": [
+        "Add 'Save Snapshot' button to compare page — opens dialog with name input",
+        "On save: POST /api/compare/snapshots with name, cycleIds, and config (current view tab)",
+        "Add 'Saved Snapshots' dropdown or sidebar listing snapshots from GET /api/compare/snapshots",
+        "Clicking a snapshot loads its cycleIds and config, re-fetches comparison data",
+        "Support URL param: /dashboard/compare?snapshot=:id loads snapshot on page mount",
+        "Show toast on save success",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 33,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-034",
+      "title": "Frontend — org analytics dashboard",
+      "description": "As an admin, I want an analytics dashboard with org-wide metrics and charts.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/analytics/page.tsx",
+        "Fetch org analytics via GET /api/analytics/org using TanStack Query",
+        "Display: org-wide average scores per dimension (Recharts BarChart), cycle completion rate (Recharts PieChart), response rate trends over time (Recharts LineChart)",
+        "Summary stat cards at top: total cycles, total responses, average completion rate, active cycles count",
+        "Handle role-based access: if not admin/manager, show access denied message or redirect",
+        "Skeleton loading states",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 34,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-035",
+      "title": "Frontend — users management page",
+      "description": "As an admin, I want to list users, assign roles, and set managers.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/users/page.tsx",
+        "Fetch users via GET /api/users using TanStack Query",
+        "Display user table: name, email, role badge, manager name, feedback frequency",
+        "Role dropdown (admin only) to change user role — calls PATCH /api/users/:id",
+        "Manager select dropdown to assign manager — calls PATCH /api/users/:id",
+        "Show toast on successful update",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 35,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-036",
+      "title": "Frontend — settings page (org settings + billing)",
+      "description": "As an admin, I want to view org settings and manage billing.",
+      "acceptanceCriteria": [
+        "Create /app/(dashboard)/settings/page.tsx",
+        "Org settings section: display and edit org name via GET/PATCH /api/organizations/current",
+        "Billing section: display current plan and usage from GET /api/billing/subscription",
+        "Plan display shows: plan name, user count vs limit, active cycles vs limit",
+        "'Upgrade Plan' button calls POST /api/billing/checkout and redirects to Stripe Checkout URL",
+        "Show toast on settings save",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 36,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-037",
+      "title": "Frontend — landing page",
+      "description": "As a visitor, I want a landing page that explains the product.",
+      "acceptanceCriteria": [
+        "Update /app/page.tsx with product landing page",
+        "Hero section: headline, subheadline, CTA button linking to /auth/sign-up",
+        "Feature highlights section: 4-6 cards describing core features (cycles, templates, analytics, comparison)",
+        "How it works section: 3-step visual flow (Create cycle → Collect feedback → Analyze results)",
+        "Responsive design using Tailwind CSS — works on desktop and tablet",
+        "No authentication required",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 37,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+## Codebase Patterns
+- Use `import * as BetterAuth from '@thallesp/nestjs-better-auth'` namespace import for session decorators — required because `isolatedModules` + `emitDecoratorMetadata` are enabled in tsconfig
+- Session org ID is at `session.session.activeOrganizationId`, user ID at `session.user.id`
+- neon_auth schema tables (organizations, members, users_sync) are referenced in `apps/api/src/db/schema.ts` — do NOT modify these tables, only read/reference them
+- Role check for admin: query `user_profiles.role` from DB, throw `NotFoundException` (not ForbiddenException) on mismatch — per spec, don't reveal resource existence
+- The API uses Fastify adapter (not Express), global prefix is `api`, bodyParser disabled for Better Auth compatibility
+- To get user profile with auth data, innerJoin userProfiles with usersSync on id and select explicit fields from both tables
+- Typecheck command: `pnpm run type-check` in apps/api
+
+---
+
+## 2026-03-12 - US-001
+- Implemented GET /api/organizations/current and PATCH /api/organizations/current
+- Files changed:
+  - `apps/api/src/db/schema.ts` — added `organizations` and `members` table references from `neon_auth` schema
+  - `apps/api/src/modules/organizations.service.ts` — implemented getCurrent and updateCurrent methods using Drizzle
+  - `apps/api/src/modules/organizations.controller.ts` — implemented GET and PATCH endpoints with session-based org ID and admin role check
+- **Learnings for future iterations:**
+  - Must use namespace import (`import * as BetterAuth`) for `@thallesp/nestjs-better-auth` due to `isolatedModules` + `emitDecoratorMetadata` TS config
+  - Admin role is checked via `user_profiles` table, not via Better Auth's built-in `@Roles()` decorator — allows returning NotFoundException instead of ForbiddenException
+  - The `neon_auth` schema tables need explicit Drizzle table references to be queryable
+---
+
+## 2026-03-12 - US-002
+- Implemented GET /api/users/me and GET /api/users endpoints
+- Files changed:
+  - `apps/api/src/modules/users.service.ts` — implemented getMe (with auto-create on first access) and findAll methods with innerJoin to usersSync
+  - `apps/api/src/modules/users.controller.ts` — implemented GET /me and GET / endpoints with session-based auth and role checking
+- **Learnings for future iterations:**
+  - To join user_profiles with neon_auth.users_sync, use `innerJoin(usersSync, eq(userProfiles.id, usersSync.id))` and select specific fields from both tables
+  - Auto-create user profile pattern: check if exists first, insert if not, then re-query to get joined data
+  - Manager role filtering: use `eq(userProfiles.managerId, callerId)` to scope results to direct reports only
+---
+
+## 2026-03-12 - US-003
+- Implemented PATCH /api/users/me/frequency and PATCH /api/users/:id endpoints
+- Files changed:
+  - `apps/api/src/modules/users.controller.ts` — added PATCH me/frequency (any authenticated user) and PATCH :id (admin only) endpoints with Zod validation
+  - `apps/api/src/modules/users.service.ts` — added updateFrequency (recalculates nextFeedbackDueAt) and updateUser (validates role enum, managerId in same org) methods
+- **Learnings for future iterations:**
+  - Zod v4 `safeParse` works the same way — use `parsed.error.flatten().fieldErrors` for structured error responses
+  - Frequency days mapping: weekly=7, biweekly=14, monthly=30, quarterly=90; nextFeedbackDueAt = now + days
+  - For PATCH endpoints with optional fields, build updateData object dynamically and skip update if empty
+---
+
+## 2026-03-12 - US-004
+- Implemented GET /api/templates, POST /api/templates, GET /api/templates/:id, PUT /api/templates/:id, DELETE /api/templates/:id
+- Files changed:
+  - `apps/api/src/modules/templates.controller.ts` — full CRUD with admin role checks using requireAdmin helper
+  - `apps/api/src/modules/templates.service.ts` — all CRUD methods with org-scoping and global template read-only protection
+- **Learnings for future iterations:**
+  - Template visibility: global templates (isGlobal=true) visible to all orgs, org-scoped templates filtered by organizationId — use `or(eq(isGlobal, true), eq(organizationId, orgId))` for findAll
+  - Edit/delete protection: always filter by `isGlobal=false` AND `organizationId` when modifying — prevents editing global templates
+  - Questions replacement strategy on template update: delete all existing questions then re-insert — simpler than diffing
+  - Private `requireAdmin()` helper method in controller avoids repetitive role-check boilerplate
+---
+
+## 2026-03-12 - US-005
+- Implemented POST /api/templates/:id/clone endpoint and global template seed script
+- Files changed:
+  - `apps/api/src/modules/templates.controller.ts` — added POST :id/clone endpoint (admin only)
+  - `apps/api/src/modules/templates.service.ts` — added clone() method that copies template + all questions with new IDs
+  - `apps/api/src/db/seed-global-templates.ts` — seed script for 4 global templates with 7-8 questions each across dimensions
+- **Learnings for future iterations:**
+  - Clone pattern: insert new template first, query source questions, then bulk insert copies with new templateId
+  - Seed script uses idempotent check (query by name before insert) to avoid duplicates on re-run
+  - Global templates use a system org ID `00000000-0000-0000-0000-000000000000` since organizationId is NOT NULL
+  - Seed can be run via `npx tsx apps/api/src/db/seed-global-templates.ts`
+---
+
+## 2026-03-12 - US-006
+- Implemented POST /api/cycles, GET /api/cycles, GET /api/cycles/:id, PATCH /api/cycles/:id
+- Files changed:
+  - `apps/api/src/modules/cycles.controller.ts` — full CRUD with admin/manager role checks, Zod validation via CreateCycleSchema
+  - `apps/api/src/modules/cycles.service.ts` — create (status=draft), findAll (admin sees all, manager sees own), findOne (with request counts), update (draft only)
+- **Learnings for future iterations:**
+  - Request counts use SQL CASE expressions inside `count()` for conditional aggregation: `count(sql\`CASE WHEN status = 'completed' THEN 1 END\`)`
+  - `requireAdminOrManager()` helper returns the role string so callers can branch on admin vs manager behavior
+  - PATCH on non-draft cycles returns NotFoundException (don't reveal status to unauthorized users)
+  - Cycle date fields stored as timestamps — convert string inputs via `new Date(data.startsAt)`
+---
+
+## 2026-03-12 - US-007
+- Implemented PATCH /api/cycles/:id/activate endpoint with feedback request generation
+- Files changed:
+  - `apps/api/src/modules/cycles.controller.ts` — added PATCH :id/activate endpoint with admin/manager role check
+  - `apps/api/src/modules/cycles.service.ts` — added activate() method with pair generation logic and generatePairs() private helper
+- **Learnings for future iterations:**
+  - Cycle activation generates reviewer-reviewee pairs based on cycle type: 360/peer = everyone reviews everyone, manager = managers review reports, self = self-review, upward = reports review managers
+  - For 360 and peer cycle types, isAnonymous is forced to true on all generated requests
+  - The activate endpoint returns 422 (UnprocessableEntityException) if cycle is not in draft status — this is different from other guards that return NotFoundException
+  - Pair generation queries userProfiles for org members and uses managerId for manager/upward type pairings
+---
