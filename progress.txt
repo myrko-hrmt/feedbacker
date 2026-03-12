@@ -143,3 +143,16 @@
   - Anonymous handling: set reviewerId to NULL based on request.isAnonymous flag, not cycle type — the flag was already set during activation
   - Bulk insert for questionResponses uses `.values(array)` — Drizzle handles multi-row insert natively
 ---
+
+## 2026-03-12 - US-012
+- Implemented GET /api/analytics/me personal analytics endpoint
+- Files changed:
+  - `apps/api/src/modules/analytics.controller.ts` — added GET /me endpoint with session-based auth
+  - `apps/api/src/modules/analytics.service.ts` — added getPersonalAnalytics() with per-cycle, per-dimension aggregation
+- **Learnings for future iterations:**
+  - Analytics queries join chain: questionResponses → feedbackResponses → feedbackRequests → feedbackCycles, filtering by revieweeId and cycle status
+  - MIN_RESPONSES check (3 minimum) is per-cycle per-reviewee — throw UnprocessableEntityException with code 'MIN_RESPONSES_NOT_MET' and the failing cycleId
+  - Use `sql<number>` template for Postgres aggregation functions like avg() with round() and ::float cast for proper numeric return
+  - Only aggregate questionResponses where rating IS NOT NULL — text answers don't contribute to dimension averages
+  - Group completed cycles first, then iterate per-cycle to check response counts before aggregating dimensions
+---
