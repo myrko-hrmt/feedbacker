@@ -11,6 +11,11 @@
 - BullMQ queue uses `upsertJobScheduler()` for repeatable/cron jobs — pass a scheduler ID, cron pattern, and template job data
 - QueueService implements OnModuleInit/OnModuleDestroy for lifecycle management — creates queue and worker in onModuleInit, closes in onModuleDestroy
 - Reminder dedup: use `lastReminderDays` column on feedbackRequests to track which threshold (3 or 1 day) was already sent
+- Stripe SDK v20+ uses `2026-02-25.clover` API version — do NOT pass `apiVersion` to constructor (it defaults correctly)
+- Stripe clover API: Invoice `subscription` field moved to `invoice.parent.subscription_details.subscription`
+- Stripe clover API: `current_period_end` removed from Subscription — use `cancel_at` for period tracking
+- Billing state stored in separate `organization_subscriptions` table (not on neon_auth organizations) since neon_auth tables are read-only
+- For Fastify raw body access in webhook endpoints, collect chunks from `req.raw` stream since bodyParser is disabled
 
 ---
 
@@ -228,4 +233,20 @@
   - Reminder dedup uses `lastReminderDays` column: skip if lastReminderDays <= current threshold (e.g., 3-day reminder already sent, don't re-send)
   - CyclesService now takes QueueService via constructor injection — NestJS resolves this because both are in AppModule providers
   - Redis connection parsed from REDIS_URL env var using URL constructor — handles password, host, port extraction
+---
+
+## 2026-03-12 - US-018
+- Implemented POST /api/billing/checkout, GET /api/billing/subscription, and POST /api/billing/webhook
+- Files changed:
+  - `apps/api/src/db/schema.ts` — added `planEnum`, `subscriptionStatusEnum`, and `organizationSubscriptions` table with stripeCustomerId, stripeSubscriptionId, plan, status, currentPeriodEnd
+  - `apps/api/src/modules/billing.service.ts` — full BillingService with Stripe Checkout session creation, subscription retrieval with usage counts, webhook event handling (invoice.paid, subscription.updated, subscription.deleted), and plan resolution from price nickname
+  - `apps/api/src/modules/billing.controller.ts` — POST /checkout (admin only), GET /subscription, POST /webhook (@AllowAnonymous with raw body + Stripe signature verification)
+- **Learnings for future iterations:**
+  - Stripe SDK v20+ (clover API): don't pass `apiVersion` to constructor — it defaults correctly
+  - Invoice `subscription` field moved to `invoice.parent.subscription_details.subscription` in the clover API
+  - `current_period_end` no longer exists on Subscription in clover — use `cancel_at` as fallback for period end tracking
+  - Since neon_auth tables are read-only, billing state goes in a separate `organization_subscriptions` table keyed by organizationId (unique)
+  - Fastify with bodyParser disabled: access raw body by collecting chunks from `req.raw` stream — no `req.rawBody` property available
+  - `getOrCreateSubscription()` pattern: auto-creates free plan row on first access, avoids null checks everywhere
+  - Webhook handler uses `constructEvent` for signature verification — separated into its own method for testability
 ---

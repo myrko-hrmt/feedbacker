@@ -1,4 +1,202 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common'
+import Stripe from 'stripe'
+import { eq, and, count } from 'drizzle-orm'
+import { db } from '../db'
+import {
+  organizationSubscriptions,
+  feedbackCycles,
+  userProfiles,
+} from '../db/schema'
+import type { Plan } from '@feedbackloop/types'
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '')
+
+const PLAN_PRICE_MAP: Record<string, Plan> = {}
 
 @Injectable()
-export class BillingService {}
+export class BillingService {
+  async getOrCreateSubscription(organizationId: string) {
+    const [existing] = await db
+      .select()
+      .from(organizationSubscriptions)
+      .where(eq(organizationSubscriptions.organizationId, organizationId))
+
+    if (existing) return existing
+
+    const [created] = await db
+      .insert(organizationSubscriptions)
+      .values({ organizationId, plan: 'free', status: 'active' })
+      .returning()
+
+    return created
+  }
+
+  async createCheckoutSession(organizationId: string, priceId: string) {
+    const sub = await this.getOrCreateSubscription(organizationId)
+    let customerId = sub.stripeCustomerId
+
+    if (!customerId) {
+      const customer = await stripe.customers.create({
+        metadata: { organizationId },
+      })
+      customerId = customer.id
+      await db
+        .update(organizationSubscriptions)
+        .set({ stripeCustomerId: customerId, updatedAt: new Date() })
+        .where(eq(organizationSubscriptions.organizationId, organizationId))
+    }
+
+    const session = await stripe.checkout.sessions.create({
+      customer: customerId,
+      mode: 'subscription',
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: `${process.env.WEB_URL}/dashboard/settings?billing=success`,
+      cancel_url: `${process.env.WEB_URL}/dashboard/settings?billing=canceled`,
+      metadata: { organizationId },
+    })
+
+    return { url: session.url }
+  }
+
+  async getSubscription(organizationId: string) {
+    const sub = await this.getOrCreateSubscription(organizationId)
+
+    const [userCount] = await db
+      .select({ count: count() })
+      .from(userProfiles)
+      .where(eq(userProfiles.organizationId, organizationId))
+
+    const [cycleCount] = await db
+      .select({ count: count() })
+      .from(feedbackCycles)
+      .where(
+        and(
+          eq(feedbackCycles.organizationId, organizationId),
+          eq(feedbackCycles.status, 'active'),
+        ),
+      )
+
+    return {
+      plan: sub.plan,
+      status: sub.status,
+      currentPeriodEnd: sub.currentPeriodEnd,
+      usage: {
+        userCount: userCount?.count ?? 0,
+        activeCycleCount: cycleCount?.count ?? 0,
+      },
+    }
+  }
+
+  async handleWebhookEvent(event: Stripe.Event) {
+    switch (event.type) {
+      case 'invoice.paid':
+        await this.handleInvoicePaid(event.data.object as Stripe.Invoice)
+        break
+      case 'customer.subscription.updated':
+        await this.handleSubscriptionUpdated(
+          event.data.object as Stripe.Subscription,
+        )
+        break
+      case 'customer.subscription.deleted':
+        await this.handleSubscriptionDeleted(
+          event.data.object as Stripe.Subscription,
+        )
+        break
+    }
+  }
+
+  private async handleInvoicePaid(invoice: Stripe.Invoice) {
+    const subDetails = invoice.parent?.subscription_details
+    if (!subDetails) return
+
+    const subscriptionId =
+      typeof subDetails.subscription === 'string'
+        ? subDetails.subscription
+        : subDetails.subscription?.id
+    if (!subscriptionId) return
+
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+    const plan = this.resolvePlan(subscription)
+    const customerId =
+      typeof subscription.customer === 'string'
+        ? subscription.customer
+        : subscription.customer.id
+
+    const periodEnd = subscription.cancel_at
+      ? new Date(subscription.cancel_at * 1000)
+      : null
+
+    await db
+      .update(organizationSubscriptions)
+      .set({
+        plan,
+        status: 'active',
+        stripeSubscriptionId: subscriptionId,
+        currentPeriodEnd: periodEnd,
+        updatedAt: new Date(),
+      })
+      .where(eq(organizationSubscriptions.stripeCustomerId, customerId))
+  }
+
+  private async handleSubscriptionUpdated(subscription: Stripe.Subscription) {
+    const plan = this.resolvePlan(subscription)
+    const customerId =
+      typeof subscription.customer === 'string'
+        ? subscription.customer
+        : subscription.customer.id
+
+    const status = subscription.status === 'active' ? 'active' : 'past_due'
+    const periodEnd = subscription.cancel_at
+      ? new Date(subscription.cancel_at * 1000)
+      : null
+
+    await db
+      .update(organizationSubscriptions)
+      .set({
+        plan,
+        status,
+        stripeSubscriptionId: subscription.id,
+        currentPeriodEnd: periodEnd,
+        updatedAt: new Date(),
+      })
+      .where(eq(organizationSubscriptions.stripeCustomerId, customerId))
+  }
+
+  private async handleSubscriptionDeleted(subscription: Stripe.Subscription) {
+    const customerId =
+      typeof subscription.customer === 'string'
+        ? subscription.customer
+        : subscription.customer.id
+
+    await db
+      .update(organizationSubscriptions)
+      .set({
+        plan: 'free',
+        status: 'canceled',
+        stripeSubscriptionId: null,
+        currentPeriodEnd: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(organizationSubscriptions.stripeCustomerId, customerId))
+  }
+
+  private resolvePlan(subscription: Stripe.Subscription): Plan {
+    const priceId = subscription.items.data[0]?.price?.id
+    if (priceId && PLAN_PRICE_MAP[priceId]) {
+      return PLAN_PRICE_MAP[priceId]
+    }
+    const nickname = subscription.items.data[0]?.price?.nickname?.toLowerCase()
+    if (nickname?.includes('enterprise')) return 'enterprise'
+    if (nickname?.includes('pro')) return 'pro'
+    if (nickname?.includes('starter')) return 'starter'
+    return 'starter'
+  }
+
+  constructEvent(rawBody: Buffer, signature: string): Stripe.Event {
+    return stripe.webhooks.constructEvent(
+      rawBody,
+      signature,
+      process.env.STRIPE_WEBHOOK_SECRET ?? '',
+    )
+  }
+}

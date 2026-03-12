@@ -179,6 +179,26 @@ export const questions = pgTable('questions', {
   isRequired: boolean('is_required').notNull().default(true),
 })
 
+export const planEnum = pgEnum('plan', ['free', 'starter', 'pro', 'enterprise'])
+export const subscriptionStatusEnum = pgEnum('subscription_status', [
+  'active',
+  'past_due',
+  'canceled',
+  'trialing',
+])
+
+export const organizationSubscriptions = pgTable('organization_subscriptions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull().unique(),
+  plan: planEnum('plan').notNull().default('free'),
+  status: subscriptionStatusEnum('status').notNull().default('active'),
+  stripeCustomerId: text('stripe_customer_id'),
+  stripeSubscriptionId: text('stripe_subscription_id'),
+  currentPeriodEnd: timestamp('current_period_end'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
 export const comparisonSnapshots = pgTable('comparison_snapshots', {
   id: uuid('id').primaryKey().defaultRandom(),
   organizationId: uuid('organization_id').notNull(),
