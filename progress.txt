@@ -420,3 +420,21 @@
   - Delete confirmation uses controlled Dialog (`open`/`onOpenChange`) with separate `deleteId` state — keeps dialog decoupled from card rendering
   - Global vs org template separation: filter the API response client-side since the API returns both in one array
 ---
+
+## 2026-03-12 - US-031
+- Implemented template editor page at /app/(dashboard)/templates/[id]/page.tsx
+- Editable template name and category fields
+- Full question management: add, remove (with confirmation dialog), edit text/type/dimension/isRequired
+- Options editor for single_choice and multi_choice question types (add/edit/remove options)
+- Client-side validation: template name required, question text required, choice questions need at least 2 options
+- Save sends PUT /api/templates/:id with complete questions array (replace strategy)
+- Handles global templates (read-only message) and missing templates (404 state)
+- Skeleton loading states while data loads
+- Files changed:
+  - `apps/web/src/app/(dashboard)/templates/[id]/page.tsx` — full template editor page with TanStack Query, useMutation for save, question management UI
+- **Learnings for future iterations:**
+  - PUT /api/templates/:id uses replace-all strategy for questions — must send the complete questions array, not partial updates
+  - Question options stored as JSON array in DB — parse with `Array.isArray(q.options)` guard for type safety
+  - Question ordering managed client-side by array index, mapped to `order: i + 1` on save
+  - Global template check (`template.isGlobal`) needed before rendering edit form — API would reject the PUT but better to show friendly message
+---
