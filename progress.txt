@@ -469,3 +469,20 @@
   - `useSearchParams()` from next/navigation for reading URL params, `router.replace()` for updating URL without navigation
   - Use a `snapshotLoaded` boolean flag to prevent re-loading snapshot data on every render cycle
 ---
+
+## 2026-03-12 - US-034
+- Implemented org analytics dashboard at /app/(dashboard)/analytics/page.tsx
+- Summary stat cards: total cycles, total responses, average completion rate, active cycles count
+- Org-wide average scores per dimension (horizontal BarChart with colored bars)
+- Overall completion rate (PieChart with completed vs incomplete donut)
+- Response rate trends (LineChart with completion rate and response count over cycles)
+- Role-based access: non-admin/non-manager users see access denied message
+- Skeleton loading states for all sections
+- Files changed:
+  - `apps/web/src/app/(dashboard)/analytics/page.tsx` — full analytics page with TanStack Query, Recharts BarChart/PieChart/LineChart, stat cards, role check
+- **Learnings for future iterations:**
+  - Recharts Tooltip `formatter` type expects `(value: ValueType | undefined, name: NameType | undefined)` — use untyped params or cast with `Number(value)`
+  - Recharts Pie `label` callback `percent` can be undefined — guard with `(percent ?? 0)`
+  - Org analytics API returns flat `dimensions` record + `cycles` array with per-cycle completion stats — compute summary stats client-side
+  - Active cycle count requires separate `/api/cycles` fetch since org analytics only includes closed cycles
+---
