@@ -521,3 +521,21 @@
   - Stripe checkout POST returns `{ url }` — redirect via `window.location.href` since it's an external URL (not Next.js routing)
   - Upgrade button uses placeholder price IDs (`price_starter`, `price_pro`) — real Stripe price IDs configured in production
 ---
+
+## 2026-03-12 - US-037
+- Implemented product landing page at /app/page.tsx (Server Component, no client JS)
+- Hero section with headline, subheadline, and dual CTA buttons (Start Free / Sign In) linking to /sign-up and /sign-in
+- Feature highlights section: 6 cards (Feedback Cycles, Question Templates, Analytics, Compare, Anonymous & Secure, Team Management) using shadcn Card components
+- How it works section: 3-step visual flow (Create a Cycle → Collect Feedback → Analyze Results) with numbered circles
+- Bottom CTA section with dark background and "Get Started for Free" button
+- Header with FeedbackLoop brand and Sign In / Get Started nav
+- Footer with copyright
+- Responsive design: grid layouts adapt from 1 → 2 → 3 columns using Tailwind sm/lg breakpoints
+- No authentication required — pure server component
+- Files changed:
+  - `apps/web/src/app/page.tsx` — replaced Next.js starter template with full landing page
+- **Learnings for future iterations:**
+  - Landing page is a Server Component (no 'use client') since it's purely presentational with no interactivity
+  - Button `render` prop works with Link for navigation: `<Button render={<Link href="..." />}>` — consistent with base-ui pattern used throughout the app
+  - `new Date().getFullYear()` in JSX footer works fine in Server Components
+---
