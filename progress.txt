@@ -103,3 +103,15 @@
   - Frequency days mapping includes biweekly=14 (not in the PRD frequency enum but exists in schema) — use a helper method `getFrequencyDays()` with fallback to customDays or 30
   - Close endpoint returns 422 (UnprocessableEntityException) if cycle is not active, consistent with activate endpoint pattern
 ---
+
+## 2026-03-12 - US-009
+- Implemented GET /api/requests and GET /api/requests/:id endpoints
+- Files changed:
+  - `apps/api/src/modules/requests.controller.ts` — added GET / (list pending) and GET /:id (detail) endpoints with session-based auth
+  - `apps/api/src/modules/requests.service.ts` — added findAllPending and findOne methods with innerJoin to usersSync and feedbackCycles
+- **Learnings for future iterations:**
+  - Requests endpoints don't need role checks — any authenticated user can see their own pending requests (reviewerId = current user)
+  - Use `inArray()` from drizzle-orm to filter by multiple status values: `inArray(feedbackRequests.status, ['pending', 'in_progress'])`
+  - Join pattern for requests: innerJoin usersSync on revieweeId for reviewee name, innerJoin feedbackCycles on cycleId for cycle name
+  - findOne scopes by reviewerId in addition to organizationId — ensures users can only see their own requests
+---
