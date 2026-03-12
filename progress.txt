@@ -3,6 +3,8 @@
 - Session org ID is at `session.session.activeOrganizationId`, user ID at `session.user.id`
 - neon_auth schema tables (organizations, members, users_sync) are referenced in `apps/api/src/db/schema.ts` — do NOT modify these tables, only read/reference them
 - Role check for admin: query `user_profiles.role` from DB, throw `NotFoundException` (not ForbiddenException) on mismatch — per spec, don't reveal resource existence
+- Frontend dashboard layout uses `authClient.getSession()` in useEffect to check auth — redirects to /sign-in if no session, then fetches `/api/users/me` for role-based nav filtering
+- api-client.ts exports: `get`, `post`, `put`, `patch`, `del` — all inject Bearer token from auth session automatically
 - `@AllowAnonymous()` must re-export from `@thallesp/nestjs-better-auth` — the package's AuthGuard checks for metadata key `"PUBLIC"`, custom implementations with different keys are silently ignored
 - Custom `@Roles()` decorator at `common/decorators/roles.decorator.ts` uses metadata key `app_roles` — distinct from the package's `@Roles()` which checks `session.user.role`
 - `RoleGuard` at `common/guards/role.guard.ts` checks `user_profiles.role` from DB — use with `@UseGuards(RoleGuard)` on controller methods or classes
@@ -296,4 +298,20 @@
   - The Toaster component uses `useTheme` from `next-themes` but works fine without a ThemeProvider (defaults to system)
   - Auth pages are client components (`'use client'`) since they use useState and form handlers
   - shadcn CardFooter has built-in border-top and muted background — good for form submit actions
+---
+
+## 2026-03-12 - US-022
+- Implemented dashboard layout with sidebar navigation and mobile sheet toggle
+- Added `patch` export to api-client.ts for future PATCH endpoints
+- Created placeholder dashboard page at /dashboard
+- Files changed:
+  - `apps/web/src/app/(dashboard)/layout.tsx` — full sidebar layout with role-based nav, user avatar, sign-out, mobile sheet
+  - `apps/web/src/app/(dashboard)/dashboard/page.tsx` — placeholder page
+  - `apps/web/src/lib/api-client.ts` — added `patch` method
+- **Learnings for future iterations:**
+  - `authClient.getSession()` returns `{ data: { user, session } }` — check `session.data?.user` for auth state
+  - `authClient.signOut()` is async and clears the session — redirect after awaiting
+  - shadcn Sheet uses `@base-ui/react/dialog` — SheetTrigger needs `render` prop for custom trigger elements
+  - Nav link active state: exact match for /dashboard, startsWith for sub-routes to avoid false positives
+  - Role-based filtering: admin sees all 7 nav items, manager sees dashboard/cycles/analytics, member sees dashboard/compare
 ---
