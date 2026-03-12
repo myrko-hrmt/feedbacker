@@ -486,3 +486,20 @@
   - Org analytics API returns flat `dimensions` record + `cycles` array with per-cycle completion stats — compute summary stats client-side
   - Active cycle count requires separate `/api/cycles` fetch since org analytics only includes closed cycles
 ---
+
+## 2026-03-12 - US-035
+- Implemented users management page at /app/(dashboard)/users/page.tsx
+- User table with name (avatar), email, role badge, manager name, feedback frequency
+- Admin gets Select dropdowns for role and manager assignment — calls PATCH /api/users/:id
+- Manager/non-admin sees read-only badges and text
+- Role-based access: non-admin/non-manager users see access denied message
+- Toast notifications on successful update via sonner
+- Skeleton loading states, empty state, user count badge
+- Files changed:
+  - `apps/web/src/app/(dashboard)/users/page.tsx` — full users management page with TanStack Query, useMutation for role/manager updates, base-ui Select components
+- **Learnings for future iterations:**
+  - base-ui Select cannot have empty string as value — use a sentinel like `__none__` for "no selection" and map it back to null
+  - Users API `findAll` returns joined data with email, name, image from usersSync — no need for separate user info fetch
+  - Manager select filters out the current user from options (can't be your own manager)
+  - RoleSelect and ManagerSelect are separate components with their own useMutation — keeps state isolated per row
+---
