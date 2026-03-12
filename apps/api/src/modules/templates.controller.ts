@@ -94,6 +94,21 @@ export class TemplatesController {
     return this.templatesService.update(id, orgId, body)
   }
 
+  @Post(':id/clone')
+  async clone(
+    @BetterAuth.Session() session: BetterAuth.UserSession,
+    @Param('id') id: string,
+  ) {
+    const orgId = session.session.activeOrganizationId
+    if (!orgId) {
+      throw new NotFoundException()
+    }
+
+    await this.requireAdmin(session.user.id)
+
+    return this.templatesService.clone(id, orgId, session.user.id)
+  }
+
   @Delete(':id')
   async remove(
     @BetterAuth.Session() session: BetterAuth.UserSession,

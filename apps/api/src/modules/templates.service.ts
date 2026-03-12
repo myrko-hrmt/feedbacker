@@ -170,6 +170,65 @@ export class TemplatesService {
     return { ...updated, questions: updatedQuestions }
   }
 
+  async clone(id: string, organizationId: string, createdBy: string) {
+    // Find the source template (can be global or org-scoped)
+    const [source] = await db
+      .select()
+      .from(templates)
+      .where(
+        and(
+          eq(templates.id, id),
+          or(
+            eq(templates.isGlobal, true),
+            eq(templates.organizationId, organizationId),
+          ),
+        ),
+      )
+
+    if (!source) {
+      throw new NotFoundException()
+    }
+
+    // Create the cloned template
+    const [cloned] = await db
+      .insert(templates)
+      .values({
+        organizationId,
+        name: `${source.name} (Copy)`,
+        category: source.category,
+        isGlobal: false,
+        createdBy,
+      })
+      .returning()
+
+    // Copy all questions from source template
+    const sourceQuestions = await db
+      .select()
+      .from(questions)
+      .where(eq(questions.templateId, source.id))
+
+    if (sourceQuestions.length > 0) {
+      await db.insert(questions).values(
+        sourceQuestions.map((q) => ({
+          templateId: cloned.id,
+          text: q.text,
+          type: q.type,
+          dimension: q.dimension,
+          order: q.order,
+          isRequired: q.isRequired,
+          options: q.options,
+        })),
+      )
+    }
+
+    const clonedQuestions = await db
+      .select()
+      .from(questions)
+      .where(eq(questions.templateId, cloned.id))
+
+    return { ...cloned, questions: clonedQuestions }
+  }
+
   async remove(id: string, organizationId: string) {
     // Only org-scoped templates can be deleted (not globals)
     const [template] = await db
