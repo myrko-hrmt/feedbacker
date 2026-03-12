@@ -503,3 +503,21 @@
   - Manager select filters out the current user from options (can't be your own manager)
   - RoleSelect and ManagerSelect are separate components with their own useMutation — keeps state isolated per row
 ---
+
+## 2026-03-12 - US-036
+- Implemented settings page at /app/(dashboard)/settings/page.tsx
+- Org settings section: displays org name, admin can edit via PATCH /api/organizations/current with inline save button
+- Billing section: displays current plan name with status badge, usage cards with progress bars (users and active cycles vs limits)
+- Upgrade Plan button for free → starter and starter → pro — calls POST /api/billing/checkout and redirects to Stripe Checkout URL
+- Toast notifications on save success/error
+- Skeleton loading states while data loads
+- Non-admin users see org name as read-only text and no upgrade button
+- Files changed:
+  - `apps/web/src/app/(dashboard)/settings/page.tsx` — full settings page with TanStack Query, useMutation for org update and checkout redirect
+- **Learnings for future iterations:**
+  - Organizations API (`GET /api/organizations/current`) returns org object with id, name, slug, createdAt — no nested structures
+  - Billing subscription API (`GET /api/billing/subscription`) returns plan, status, currentPeriodEnd, and usage object with userCount and activeCycleCount
+  - Plan limits defined client-side for display (progress bars) — actual enforcement is server-side in BillingGuard
+  - Stripe checkout POST returns `{ url }` — redirect via `window.location.href` since it's an external URL (not Next.js routing)
+  - Upgrade button uses placeholder price IDs (`price_starter`, `price_pro`) — real Stripe price IDs configured in production
+---
