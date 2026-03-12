@@ -7,6 +7,7 @@
 - Zod v4 `z.record()` requires both key and value schemas: use `z.record(z.string(), z.unknown())` not `z.record(z.unknown())`
 - To get user profile with auth data, innerJoin userProfiles with usersSync on id and select explicit fields from both tables
 - Typecheck command: `pnpm run type-check` in apps/api
+- Non-TS assets (e.g., MJML templates) must be listed in `nest-cli.json` compilerOptions.assets to be copied to dist/
 
 ---
 
@@ -193,4 +194,20 @@
   - Snapshot ownership enforced via triple-filter: organizationId + userId + id in every query — no separate ownership check needed
   - Snapshot endpoints don't need role checks — any authenticated user can manage their own snapshots
   - Snapshots list sorted by createdAt desc for newest-first display
+---
+
+## 2026-03-12 - US-016
+- Implemented EmailService with AWS SES integration and 4 MJML email templates
+- Files changed:
+  - `apps/api/src/modules/email.service.ts` — full EmailService with SESClient, template compilation, and 4 send methods (sendFeedbackRequest, sendReminder, sendCycleComplete, sendOverdueNudge)
+  - `apps/api/src/modules/email/email.module.ts` — updated to provide and export EmailService
+  - `apps/api/src/modules/email/templates/feedback-request.mjml` — "You've been asked for feedback" template with respond link
+  - `apps/api/src/modules/email/templates/reminder.mjml` — reminder template with days-left countdown
+  - `apps/api/src/modules/email/templates/cycle-complete.mjml` — cycle complete notification with dashboard link
+  - `apps/api/src/modules/email/templates/overdue-nudge.mjml` — overdue frequency nudge with dashboard link
+- **Learnings for future iterations:**
+  - MJML templates are compiled at service construction time using `mjml2html()` and cached in a Map — variable substitution uses simple `{{key}}` string replacement
+  - Template files are loaded from `__dirname + '/email/templates/'` — this works because NestJS compiles to `dist/` preserving relative paths, but MJML files must be copied to dist (add to assets in nest-cli.json if not already)
+  - SES `SendEmailCommand` requires Source, Destination.ToAddresses, and Message with Subject and Body.Html — all strings with Charset UTF-8
+  - Email subject varies by context: reminder uses urgency-based subject (1 day vs 3 days), feedback request includes reviewee name
 ---
