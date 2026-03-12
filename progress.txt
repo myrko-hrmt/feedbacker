@@ -22,6 +22,7 @@
 - Billing state stored in separate `organization_subscriptions` table (not on neon_auth organizations) since neon_auth tables are read-only
 - For Fastify raw body access in webhook endpoints, collect chunks from `req.raw` stream since bodyParser is disabled
 - shadcn/ui components use base-ui `render` prop (not radix `asChild`) to render as different elements — e.g., `<Button render={<Link href="..." />}>` not `<Button asChild><Link>`
+- base-ui Select `onValueChange` receives `(value: T | null, eventDetails)` — always guard against null
 
 ---
 
@@ -338,4 +339,14 @@
   - Analytics API error handling: check `error.message.includes('MIN_RESPONSES_NOT_MET')` since the API throws 422 with that code — the api-client wraps it as an Error with the message
   - RadarChart `PolarRadiusAxis` domain should be `[0, 5]` for 1-5 rating scale
   - TrendLineChart only renders when 2+ cycles exist — single cycle trend line is meaningless
+---
+
+## 2026-03-12 - US-025
+- Added feedback frequency picker component to the personal dashboard page
+- Files changed:
+  - `apps/web/src/app/(dashboard)/dashboard/page.tsx` — added FrequencyPicker component with Select dropdown (weekly/biweekly/monthly/quarterly), useMutation for PATCH /api/users/me/frequency, toast notifications, and query cache invalidation
+- **Learnings for future iterations:**
+  - base-ui Select `onValueChange` callback receives `(value: T | null, eventDetails)` — the value can be null, so guard against it
+  - Frequency picker is inline on dashboard (not a separate page) — uses optimistic local state via useState + syncs with profile via useEffect
+  - useMutation + queryClient.invalidateQueries pattern: mutate on select change, invalidate ['users', 'me'] on success to refresh the "Next Feedback Due" card
 ---
