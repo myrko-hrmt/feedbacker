@@ -8,6 +8,9 @@
 - To get user profile with auth data, innerJoin userProfiles with usersSync on id and select explicit fields from both tables
 - Typecheck command: `pnpm run type-check` in apps/api
 - Non-TS assets (e.g., MJML templates) must be listed in `nest-cli.json` compilerOptions.assets to be copied to dist/
+- BullMQ queue uses `upsertJobScheduler()` for repeatable/cron jobs — pass a scheduler ID, cron pattern, and template job data
+- QueueService implements OnModuleInit/OnModuleDestroy for lifecycle management — creates queue and worker in onModuleInit, closes in onModuleDestroy
+- Reminder dedup: use `lastReminderDays` column on feedbackRequests to track which threshold (3 or 1 day) was already sent
 
 ---
 
@@ -210,4 +213,19 @@
   - Template files are loaded from `__dirname + '/email/templates/'` — this works because NestJS compiles to `dist/` preserving relative paths, but MJML files must be copied to dist (add to assets in nest-cli.json if not already)
   - SES `SendEmailCommand` requires Source, Destination.ToAddresses, and Message with Subject and Body.Html — all strings with Charset UTF-8
   - Email subject varies by context: reminder uses urgency-based subject (1 day vs 3 days), feedback request includes reviewee name
+---
+
+## 2026-03-12 - US-017
+- Implemented QueueService with BullMQ for email dispatch, reminders, and overdue nudges
+- Files changed:
+  - `apps/api/src/db/schema.ts` — added `lastReminderDays` integer column to feedbackRequests for reminder dedup
+  - `apps/api/src/modules/queue.service.ts` — full QueueService with BullMQ queue, worker, and 4 job types (feedback-request, reminder, cycle-complete, overdue-nudge)
+  - `apps/api/src/modules/queue/queue.module.ts` — updated to import EmailModule, provide and export QueueService
+  - `apps/api/src/modules/cycles.service.ts` — wired QueueService into activate() and close() methods for email queuing
+- **Learnings for future iterations:**
+  - BullMQ `upsertJobScheduler()` replaces the older `add()` with repeat options — pass scheduler ID, cron pattern, and template data
+  - For repeatable scheduler jobs, the worker receives the template data — use empty `to` field as sentinel to trigger batch processing (runCheckReminders/runCheckOverdue)
+  - Reminder dedup uses `lastReminderDays` column: skip if lastReminderDays <= current threshold (e.g., 3-day reminder already sent, don't re-send)
+  - CyclesService now takes QueueService via constructor injection — NestJS resolves this because both are in AppModule providers
+  - Redis connection parsed from REDIS_URL env var using URL constructor — handles password, host, port extraction
 ---

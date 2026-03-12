@@ -130,6 +130,7 @@ export const feedbackRequests = pgTable('feedback_requests', {
   status: requestStatusEnum('status').notNull().default('pending'),
   dueAt: timestamp('due_at'),
   completedAt: timestamp('completed_at'),
+  lastReminderDays: integer('last_reminder_days'),
 })
 
 export const feedbackResponses = pgTable('feedback_responses', {

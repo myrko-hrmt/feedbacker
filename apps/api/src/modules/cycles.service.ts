@@ -6,9 +6,11 @@ import {
 import { eq, and, desc, count, sql, inArray, or } from 'drizzle-orm'
 import { db } from '../db'
 import { feedbackCycles, feedbackRequests, userProfiles } from '../db/schema'
+import { QueueService } from './queue.service'
 
 @Injectable()
 export class CyclesService {
+  constructor(private readonly queueService: QueueService) {}
   async create(
     organizationId: string,
     createdBy: string,
@@ -228,6 +230,9 @@ export class CyclesService {
       .where(eq(feedbackCycles.id, id))
       .returning()
 
+    // Queue activation emails to reviewers
+    await this.queueService.queueCycleActivationEmails(id)
+
     return { ...activated, requestCount }
   }
 
@@ -321,6 +326,9 @@ export class CyclesService {
       .set({ status: 'closed' })
       .where(eq(feedbackCycles.id, id))
       .returning()
+
+    // Queue close notification emails
+    await this.queueService.queueCycleCloseEmails(id)
 
     return closed
   }
