@@ -9,9 +9,12 @@ import { db } from '../db'
 import {
   feedbackRequests,
   feedbackCycles,
+  feedbackResponses,
+  questionResponses,
   usersSync,
   questions,
 } from '../db/schema'
+import type { SubmitResponseInput } from '@feedbackloop/zod-schemas'
 
 @Injectable()
 export class ResponsesService {
@@ -88,5 +91,76 @@ export class ResponsesService {
       dueAt: request.dueAt,
       questions: questionRows,
     }
+  }
+
+  async submit(data: SubmitResponseInput) {
+    // Look up request by token
+    const [request] = await db
+      .select({
+        id: feedbackRequests.id,
+        organizationId: feedbackRequests.organizationId,
+        reviewerId: feedbackRequests.reviewerId,
+        isAnonymous: feedbackRequests.isAnonymous,
+        status: feedbackRequests.status,
+        cycleStatus: feedbackCycles.status,
+      })
+      .from(feedbackRequests)
+      .innerJoin(
+        feedbackCycles,
+        eq(feedbackRequests.cycleId, feedbackCycles.id),
+      )
+      .where(eq(feedbackRequests.token, data.token))
+
+    if (!request) {
+      throw new NotFoundException()
+    }
+
+    if (request.status === 'completed') {
+      throw new ConflictException('This feedback has already been submitted')
+    }
+
+    if (
+      request.status === 'expired' ||
+      request.cycleStatus === 'closed' ||
+      request.cycleStatus === 'archived'
+    ) {
+      throw new GoneException('This feedback request has expired')
+    }
+
+    // Create feedback response — reviewer NULL if anonymous
+    const reviewerId = request.isAnonymous ? null : request.reviewerId
+
+    const [response] = await db
+      .insert(feedbackResponses)
+      .values({
+        organizationId: request.organizationId,
+        requestId: request.id,
+        reviewerId,
+      })
+      .returning({ id: feedbackResponses.id })
+
+    // Create question responses
+    if (data.answers.length > 0) {
+      await db.insert(questionResponses).values(
+        data.answers.map((answer) => ({
+          responseId: response.id,
+          questionId: answer.questionId,
+          rating: answer.rating ?? null,
+          textAnswer: answer.textAnswer ?? null,
+          choiceAnswer: answer.choiceAnswer ?? null,
+        })),
+      )
+    }
+
+    // Mark request as completed
+    await db
+      .update(feedbackRequests)
+      .set({
+        status: 'completed',
+        completedAt: new Date(),
+      })
+      .where(eq(feedbackRequests.id, request.id))
+
+    return { success: true }
   }
 }
