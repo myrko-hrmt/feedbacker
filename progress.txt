@@ -115,3 +115,17 @@
   - Join pattern for requests: innerJoin usersSync on revieweeId for reviewee name, innerJoin feedbackCycles on cycleId for cycle name
   - findOne scopes by reviewerId in addition to organizationId — ensures users can only see their own requests
 ---
+
+## 2026-03-12 - US-010
+- Implemented GET /api/responses/by-token/:token as a public endpoint (@AllowAnonymous)
+- Returns request details + template questions joined through cycle → template → questions, ordered by questions.order
+- Handles 404 (invalid token), 410 Gone (expired/closed), 409 Conflict (already submitted)
+- Files changed:
+  - `apps/api/src/modules/responses.controller.ts` — added GET by-token/:token endpoint with @AllowAnonymous()
+  - `apps/api/src/modules/responses.service.ts` — added getByToken() method with multi-join query and status checks
+- **Learnings for future iterations:**
+  - Token lookup doesn't need organizationId filtering — the token itself is globally unique (UUID)
+  - Must check both request status AND cycle status: a request could be pending but its cycle already closed
+  - GoneException maps to HTTP 410, ConflictException to 409 — NestJS has built-in exception classes for these
+  - Template questions are fetched in a separate query (not joined) since they come through cycle → templateId → questions
+---
