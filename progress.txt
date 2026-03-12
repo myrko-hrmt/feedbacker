@@ -350,3 +350,14 @@
   - Frequency picker is inline on dashboard (not a separate page) — uses optimistic local state via useState + syncs with profile via useEffect
   - useMutation + queryClient.invalidateQueries pattern: mutate on select change, invalidate ['users', 'me'] on success to refresh the "Next Feedback Due" card
 ---
+
+## 2026-03-12 - US-026
+- Implemented cycles list page at /app/(dashboard)/cycles/page.tsx
+- Files changed:
+  - `apps/web/src/app/(dashboard)/cycles/page.tsx` — cycles list with TanStack Query, status/type badges, skeleton loading, empty state with CTA
+- **Learnings for future iterations:**
+  - Cycle API (GET /api/cycles) returns array of cycle objects with: id, name, type, status, startsAt, endsAt, templateId, createdBy, createdAt
+  - Badge variant mapping for status: draft=secondary, active=default, closed=outline — keeps visual consistency
+  - Use `render` prop on Button for Link wrapping (base-ui pattern): `<Button render={<Link href="..." />}>`
+  - Wrap entire Card in Link for clickable rows — add `hover:bg-muted/50` transition for hover feedback
+---
