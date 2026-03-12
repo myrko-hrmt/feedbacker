@@ -406,3 +406,17 @@
   - Rating scale input for NPS (0-10) is different from regular rating (1-5) — scale type uses 0-10 range while rating uses 1-5
   - Native radio/checkbox inputs work well for choice questions — no need for shadcn equivalents which add complexity
 ---
+
+## 2026-03-12 - US-030
+- Implemented templates list page at /app/(dashboard)/templates/page.tsx
+- Displays global templates (with Clone button) and org templates (with Edit/Delete buttons) in separate sections
+- Uses TanStack Query for data fetching, useMutation for clone and delete actions
+- Delete confirmation dialog with controlled Dialog state
+- Category badges with variant mapping, skeleton loading states, empty state
+- Files changed:
+  - `apps/web/src/app/(dashboard)/templates/page.tsx` — full templates list page with clone/delete mutations, category badges, global/org sections
+- **Learnings for future iterations:**
+  - Templates API `findAll` returns flat array without questions — separate findOne call needed for question count if desired
+  - Delete confirmation uses controlled Dialog (`open`/`onOpenChange`) with separate `deleteId` state — keeps dialog decoupled from card rendering
+  - Global vs org template separation: filter the API response client-side since the API returns both in one array
+---
