@@ -327,3 +327,15 @@
   - API response types for requests include: revieweeName, revieweeEmail, cycleName (joined server-side) — no need for client-side joins
   - User profile `nextFeedbackDueAt` can be null if no frequency is set — handle both null and present cases in UI
 ---
+
+## 2026-03-12 - US-024
+- Added Recharts RadarChart and LineChart to personal dashboard page for feedback score visualization
+- Files changed:
+  - `apps/web/src/app/(dashboard)/dashboard/page.tsx` — added analytics query via TanStack Query, RadarScoreChart component (latest cycle scores by dimension), TrendLineChart component (score averages across cycles), error/empty/loading states
+- **Learnings for future iterations:**
+  - Recharts v3 uses named exports: `RadarChart`, `PolarGrid`, `PolarAngleAxis`, `PolarRadiusAxis`, `Radar` (conflicts with lucide-react Radar icon — alias as `RechartsRadar`)
+  - `ResponsiveContainer` wraps charts for responsive sizing — set `width="100%"` and fixed `height={300}`
+  - Analytics API error handling: check `error.message.includes('MIN_RESPONSES_NOT_MET')` since the API throws 422 with that code — the api-client wraps it as an Error with the message
+  - RadarChart `PolarRadiusAxis` domain should be `[0, 5]` for 1-5 rating scale
+  - TrendLineChart only renders when 2+ cycles exist — single cycle trend line is meaningless
+---
