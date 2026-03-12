@@ -13,7 +13,22 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CalendarClock, ClipboardList, ArrowRight } from 'lucide-react'
+import { CalendarClock, ClipboardList, ArrowRight, Radar, TrendingUp } from 'lucide-react'
+import {
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar as RechartsRadar,
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from 'recharts'
 
 interface PendingRequest {
   id: string
@@ -38,6 +53,39 @@ interface UserProfile {
   feedbackFrequencyDays: number | null
   nextFeedbackDueAt: string | null
 }
+
+interface CycleAnalytics {
+  cycleId: string
+  cycleName: string
+  startsAt: string
+  endsAt: string
+  responseCount: number
+  dimensions: Record<string, { average: number; count: number }>
+}
+
+interface PersonalAnalyticsResponse {
+  cycles: CycleAnalytics[]
+}
+
+const DIMENSION_LABELS: Record<string, string> = {
+  communication: 'Communication',
+  leadership: 'Leadership',
+  technical: 'Technical',
+  teamwork: 'Teamwork',
+  innovation: 'Innovation',
+  accountability: 'Accountability',
+  growth: 'Growth',
+}
+
+const DIMENSION_COLORS = [
+  'hsl(220, 70%, 55%)',
+  'hsl(160, 60%, 45%)',
+  'hsl(340, 65%, 50%)',
+  'hsl(45, 80%, 50%)',
+  'hsl(280, 55%, 55%)',
+  'hsl(15, 75%, 55%)',
+  'hsl(200, 65%, 50%)',
+]
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-US', {
@@ -68,6 +116,119 @@ function RequestCardSkeleton() {
   )
 }
 
+function ChartSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-4 w-56" />
+      </CardHeader>
+      <CardContent>
+        <Skeleton className="h-[300px] w-full" />
+      </CardContent>
+    </Card>
+  )
+}
+
+function RadarScoreChart({ cycles }: { cycles: CycleAnalytics[] }) {
+  const latestCycle = cycles[cycles.length - 1]
+  if (!latestCycle) return null
+
+  const allDimensions = Object.keys(DIMENSION_LABELS)
+  const data = allDimensions.map((dim) => ({
+    dimension: DIMENSION_LABELS[dim] ?? dim,
+    score: latestCycle.dimensions[dim]?.average ?? 0,
+    fullMark: 5,
+  }))
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Radar className="size-4" />
+          Feedback Scores
+        </CardTitle>
+        <CardDescription>
+          Latest cycle: {latestCycle.cycleName}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ResponsiveContainer width="100%" height={300}>
+          <RadarChart data={data}>
+            <PolarGrid />
+            <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 12 }} />
+            <PolarRadiusAxis angle={90} domain={[0, 5]} tick={{ fontSize: 10 }} />
+            <RechartsRadar
+              name="Score"
+              dataKey="score"
+              stroke="hsl(220, 70%, 55%)"
+              fill="hsl(220, 70%, 55%)"
+              fillOpacity={0.3}
+            />
+          </RadarChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
+  )
+}
+
+function TrendLineChart({ cycles }: { cycles: CycleAnalytics[] }) {
+  if (cycles.length < 2) return null
+
+  const allDimensions = Object.keys(DIMENSION_LABELS)
+
+  const data = cycles.map((cycle) => {
+    const point: Record<string, string | number> = {
+      name: cycle.cycleName,
+    }
+    for (const dim of allDimensions) {
+      point[dim] = cycle.dimensions[dim]?.average ?? 0
+    }
+    return point
+  })
+
+  // Only show dimensions that have data in at least one cycle
+  const activeDimensions = allDimensions.filter((dim) =>
+    cycles.some((c) => c.dimensions[dim]?.average !== undefined),
+  )
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <TrendingUp className="size-4" />
+          Score Trends
+        </CardTitle>
+        <CardDescription>
+          Averages across {cycles.length} cycles
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ResponsiveContainer width="100%" height={300}>
+          <LineChart data={data}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+            <YAxis domain={[0, 5]} tick={{ fontSize: 12 }} />
+            <Tooltip />
+            <Legend />
+            {activeDimensions.map((dim, i) => (
+              <Line
+                key={dim}
+                type="monotone"
+                dataKey={dim}
+                name={DIMENSION_LABELS[dim] ?? dim}
+                stroke={DIMENSION_COLORS[i % DIMENSION_COLORS.length]}
+                strokeWidth={2}
+                dot={{ r: 4 }}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function DashboardPage() {
   const {
     data: requests,
@@ -83,6 +244,15 @@ export default function DashboardPage() {
   } = useQuery({
     queryKey: ['users', 'me'],
     queryFn: () => get<UserProfile>('/api/users/me'),
+  })
+
+  const {
+    data: analytics,
+    isLoading: analyticsLoading,
+    error: analyticsError,
+  } = useQuery({
+    queryKey: ['analytics', 'me'],
+    queryFn: () => get<PersonalAnalyticsResponse>('/api/analytics/me'),
   })
 
   return (
@@ -188,6 +358,39 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Personal analytics charts */}
+      {analyticsLoading ? (
+        <div className="grid gap-6 md:grid-cols-2">
+          <ChartSkeleton />
+          <ChartSkeleton />
+        </div>
+      ) : analyticsError ? (
+        <Card>
+          <CardContent className="py-8 text-center">
+            <p className="text-muted-foreground">
+              {analyticsError.message.includes('MIN_RESPONSES_NOT_MET')
+                ? 'Not enough responses yet (minimum 3 required)'
+                : 'Unable to load analytics data.'}
+            </p>
+          </CardContent>
+        </Card>
+      ) : analytics && analytics.cycles.length > 0 ? (
+        <div className="grid gap-6 md:grid-cols-2">
+          <RadarScoreChart cycles={analytics.cycles} />
+          {analytics.cycles.length >= 2 && (
+            <TrendLineChart cycles={analytics.cycles} />
+          )}
+        </div>
+      ) : (
+        <Card>
+          <CardContent className="py-8 text-center">
+            <p className="text-muted-foreground">
+              No completed feedback cycles yet. Charts will appear once you have feedback data.
+            </p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }
