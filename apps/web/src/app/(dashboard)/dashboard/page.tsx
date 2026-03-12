@@ -1,8 +1,10 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { get } from '@/lib/api-client'
+import { toast } from 'sonner'
+import { get, patch } from '@/lib/api-client'
 import {
   Card,
   CardContent,
@@ -13,7 +15,15 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CalendarClock, ClipboardList, ArrowRight, Radar, TrendingUp } from 'lucide-react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import { CalendarClock, ClipboardList, ArrowRight, Radar, TrendingUp, Clock } from 'lucide-react'
 import {
   RadarChart,
   PolarGrid,
@@ -229,6 +239,79 @@ function TrendLineChart({ cycles }: { cycles: CycleAnalytics[] }) {
   )
 }
 
+const FREQUENCY_OPTIONS = [
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'biweekly', label: 'Biweekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'quarterly', label: 'Quarterly' },
+] as const
+
+type FrequencyType = (typeof FREQUENCY_OPTIONS)[number]['value']
+
+function FrequencyPicker({ profile }: { profile: UserProfile }) {
+  const queryClient = useQueryClient()
+  const [frequency, setFrequency] = useState<FrequencyType>(
+    (profile.feedbackFrequency as FrequencyType) || 'monthly',
+  )
+
+  useEffect(() => {
+    if (profile.feedbackFrequency) {
+      setFrequency(profile.feedbackFrequency as FrequencyType)
+    }
+  }, [profile.feedbackFrequency])
+
+  const mutation = useMutation({
+    mutationFn: (data: { frequency: FrequencyType; frequencyDays?: number }) =>
+      patch('/api/users/me/frequency', data),
+    onSuccess: () => {
+      toast.success('Feedback frequency updated')
+      queryClient.invalidateQueries({ queryKey: ['users', 'me'] })
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to update frequency')
+    },
+  })
+
+  function handleChange(val: FrequencyType | null) {
+    if (!val) return
+    setFrequency(val)
+    mutation.mutate({ frequency: val })
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Clock className="size-4" />
+          Feedback Frequency
+        </CardTitle>
+        <CardDescription>
+          How often you&apos;d like to receive feedback
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-center gap-3">
+          <Select value={frequency} onValueChange={handleChange}>
+            <SelectTrigger className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FREQUENCY_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {mutation.isPending && (
+            <span className="text-sm text-muted-foreground">Saving...</span>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function DashboardPage() {
   const {
     data: requests,
@@ -300,6 +383,21 @@ export default function DashboardPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Feedback frequency picker */}
+      {profileLoading ? (
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-56" />
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-9 w-40" />
+          </CardContent>
+        </Card>
+      ) : profile ? (
+        <FrequencyPicker profile={profile} />
+      ) : null}
 
       {/* Pending feedback requests */}
       <div>
