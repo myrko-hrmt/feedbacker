@@ -390,3 +390,19 @@
   - useMutation `onSuccess` is the right place to close dialog (`setOpen(false)`) and invalidate queries
   - Cycle detail API returns `requestCounts: { total, completed, pending, expired }` — use for stat cards and progress bar
 ---
+
+## 2026-03-12 - US-029
+- Implemented public feedback form at /app/(public)/respond/[token]/page.tsx — no auth required
+- Renders all 5 question types: rating (1-5 circle buttons), text (textarea), single_choice (radio group), multi_choice (checkbox group), scale/NPS (0-10 scale buttons)
+- Required question validation with visual ring highlight and toast error
+- Error states: 404 (invalid token), 409 (already submitted), 410 (expired) with user-friendly messages
+- Success state with "Thank you" card after submission
+- Files changed:
+  - `apps/web/src/app/(public)/respond/[token]/page.tsx` — full feedback form with TanStack Query for data fetch, useMutation for submit, inline question components
+- **Learnings for future iterations:**
+  - Public pages work fine with the existing api-client — it gracefully handles missing auth sessions (no Bearer header added)
+  - No (public) route group existed before — created alongside (auth) and (dashboard)
+  - Error status parsing from api-client errors: check message content for "gone"/"expired" (410) or "conflict"/"already" (409), default to 404
+  - Rating scale input for NPS (0-10) is different from regular rating (1-5) — scale type uses 0-10 range while rating uses 1-5
+  - Native radio/checkbox inputs work well for choice questions — no need for shadcn equivalents which add complexity
+---
