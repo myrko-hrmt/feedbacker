@@ -4,6 +4,7 @@
 - neon_auth schema tables (organizations, members, users_sync) are referenced in `apps/api/src/db/schema.ts` — do NOT modify these tables, only read/reference them
 - Role check for admin: query `user_profiles.role` from DB, throw `NotFoundException` (not ForbiddenException) on mismatch — per spec, don't reveal resource existence
 - The API uses Fastify adapter (not Express), global prefix is `api`, bodyParser disabled for Better Auth compatibility
+- Zod v4 `z.record()` requires both key and value schemas: use `z.record(z.string(), z.unknown())` not `z.record(z.unknown())`
 - To get user profile with auth data, innerJoin userProfiles with usersSync on id and select explicit fields from both tables
 - Typecheck command: `pnpm run type-check` in apps/api
 
@@ -179,4 +180,17 @@
   - Delta computation: difference between first and last cycle per dimension, rounded to 2 decimal places
   - Cycle validation: verify all requested cycleIds exist in org AND are closed — if count mismatch, throw NotFoundException (don't reveal which cycles are missing)
   - CompareResponse type imported from @feedbackloop/types — cycles array + delta record
+---
+
+## 2026-03-12 - US-015
+- Implemented POST /api/compare/snapshots, GET /api/compare/snapshots, GET /api/compare/snapshots/:id, DELETE /api/compare/snapshots/:id
+- Files changed:
+  - `packages/zod-schemas/src/index.ts` — added CreateSnapshotSchema with name, selectedCycleIds (2-5 UUIDs), and config (optional record)
+  - `apps/api/src/modules/compare.service.ts` — added createSnapshot, findAllSnapshots, findOneSnapshot, deleteSnapshot methods
+  - `apps/api/src/modules/compare.controller.ts` — added POST/GET/GET/:id/DELETE snapshot endpoints with session-based auth
+- **Learnings for future iterations:**
+  - Zod v4 `z.record()` requires both key and value schemas: `z.record(z.string(), z.unknown())` — single argument form errors
+  - Snapshot ownership enforced via triple-filter: organizationId + userId + id in every query — no separate ownership check needed
+  - Snapshot endpoints don't need role checks — any authenticated user can manage their own snapshots
+  - Snapshots list sorted by createdAt desc for newest-first display
 ---
