@@ -168,3 +168,15 @@
   - Org analytics uses `isNotNull()` from drizzle-orm for filtering non-null ratings — cleaner than raw SQL `IS NOT NULL`
   - Cycle completion rate: use SQL CASE inside count() for conditional aggregation, then compute percentage in JS
 ---
+
+## 2026-03-12 - US-014
+- Implemented GET /api/compare endpoint for comparing scores across 2-5 completed cycles
+- Files changed:
+  - `apps/api/src/modules/compare.controller.ts` — added GET / endpoint with cycleIds query param parsing, Zod validation via CompareQuerySchema
+  - `apps/api/src/modules/compare.service.ts` — added compare() method with per-cycle dimension aggregation, MIN_RESPONSES check, and delta computation
+- **Learnings for future iterations:**
+  - Compare reuses the same query pattern as personal analytics (questionResponses → feedbackResponses → feedbackRequests join chain) but scoped per cycle
+  - Delta computation: difference between first and last cycle per dimension, rounded to 2 decimal places
+  - Cycle validation: verify all requested cycleIds exist in org AND are closed — if count mismatch, throw NotFoundException (don't reveal which cycles are missing)
+  - CompareResponse type imported from @feedbackloop/types — cycles array + delta record
+---
