@@ -3,7 +3,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common'
-import { eq, and, desc, count, sql } from 'drizzle-orm'
+import { eq, and, desc, count, sql, inArray, or } from 'drizzle-orm'
 import { db } from '../db'
 import { feedbackCycles, feedbackRequests, userProfiles } from '../db/schema'
 
@@ -229,6 +229,118 @@ export class CyclesService {
       .returning()
 
     return { ...activated, requestCount }
+  }
+
+  async close(id: string, organizationId: string) {
+    const [cycle] = await db
+      .select()
+      .from(feedbackCycles)
+      .where(
+        and(
+          eq(feedbackCycles.id, id),
+          eq(feedbackCycles.organizationId, organizationId),
+        ),
+      )
+
+    if (!cycle) {
+      throw new NotFoundException()
+    }
+
+    if (cycle.status !== 'active') {
+      throw new UnprocessableEntityException(
+        'Cycle must be in active status to close',
+      )
+    }
+
+    // Expire all pending and in_progress requests for this cycle
+    await db
+      .update(feedbackRequests)
+      .set({ status: 'expired' })
+      .where(
+        and(
+          eq(feedbackRequests.cycleId, id),
+          eq(feedbackRequests.organizationId, organizationId),
+          or(
+            eq(feedbackRequests.status, 'pending'),
+            eq(feedbackRequests.status, 'in_progress'),
+          ),
+        ),
+      )
+
+    // Get all unique participant IDs (reviewees and reviewers) from this cycle
+    const requests = await db
+      .select({
+        revieweeId: feedbackRequests.revieweeId,
+        reviewerId: feedbackRequests.reviewerId,
+      })
+      .from(feedbackRequests)
+      .where(
+        and(
+          eq(feedbackRequests.cycleId, id),
+          eq(feedbackRequests.organizationId, organizationId),
+        ),
+      )
+
+    const participantIds = new Set<string>()
+    for (const req of requests) {
+      participantIds.add(req.revieweeId)
+      if (req.reviewerId) {
+        participantIds.add(req.reviewerId)
+      }
+    }
+
+    // Recalculate nextFeedbackDueAt for all participants
+    if (participantIds.size > 0) {
+      const profiles = await db
+        .select({
+          id: userProfiles.id,
+          feedbackFrequency: userProfiles.feedbackFrequency,
+          feedbackFrequencyDays: userProfiles.feedbackFrequencyDays,
+        })
+        .from(userProfiles)
+        .where(inArray(userProfiles.id, Array.from(participantIds)))
+
+      const now = new Date()
+      for (const profile of profiles) {
+        const days = this.getFrequencyDays(
+          profile.feedbackFrequency,
+          profile.feedbackFrequencyDays,
+        )
+        const nextDue = new Date(now.getTime() + days * 24 * 60 * 60 * 1000)
+
+        await db
+          .update(userProfiles)
+          .set({ nextFeedbackDueAt: nextDue })
+          .where(eq(userProfiles.id, profile.id))
+      }
+    }
+
+    // Update cycle status to closed
+    const [closed] = await db
+      .update(feedbackCycles)
+      .set({ status: 'closed' })
+      .where(eq(feedbackCycles.id, id))
+      .returning()
+
+    return closed
+  }
+
+  private getFrequencyDays(
+    frequency: string | null,
+    customDays: number | null,
+  ): number {
+    switch (frequency) {
+      case 'weekly':
+        return 7
+      case 'biweekly':
+        return 14
+      case 'monthly':
+        return 30
+      case 'quarterly':
+        return 90
+      default:
+        return customDays ?? 30
+    }
   }
 
   private generatePairs(

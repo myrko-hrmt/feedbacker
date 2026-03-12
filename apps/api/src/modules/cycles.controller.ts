@@ -81,6 +81,21 @@ export class CyclesController {
     return this.cyclesService.activate(id, orgId)
   }
 
+  @Patch(':id/close')
+  async close(
+    @BetterAuth.Session() session: BetterAuth.UserSession,
+    @Param('id') id: string,
+  ) {
+    const orgId = session.session.activeOrganizationId
+    if (!orgId) {
+      throw new NotFoundException()
+    }
+
+    await this.requireAdminOrManager(session.user.id)
+
+    return this.cyclesService.close(id, orgId)
+  }
+
   @Patch(':id')
   async update(
     @BetterAuth.Session() session: BetterAuth.UserSession,
