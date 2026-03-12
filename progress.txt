@@ -373,3 +373,20 @@
   - Template select populated via GET /api/templates — includes both global and org-scoped templates
   - Form uses manual validation function rather than Zod client-side since the schema expects ISO datetime strings but the HTML date input gives YYYY-MM-DD
 ---
+
+## 2026-03-12 - US-028
+- Implemented cycle detail page at /app/(dashboard)/cycles/[id]/page.tsx
+- Displays cycle name, type badge, status badge, date range, and request stats (total/completed/pending/expired)
+- Progress bar showing completion percentage
+- Activate button (visible when status=draft) with confirmation dialog — calls PATCH /api/cycles/:id/activate
+- Close button (visible when status=active) with confirmation dialog — calls PATCH /api/cycles/:id/close
+- Invalidates cycles query cache after status change
+- Files changed:
+  - `apps/web/src/app/(dashboard)/cycles/[id]/page.tsx` — full cycle detail page with TanStack Query, useMutation for activate/close, Dialog confirmations
+- **Learnings for future iterations:**
+  - Dialog component from base-ui uses `open`/`onOpenChange` props for controlled state — needed for programmatic close after mutation success
+  - DialogTrigger uses `render` prop to compose with Button: `<DialogTrigger render={<Button />}>` not wrapping Button inside DialogTrigger
+  - DialogClose also uses `render` prop: `<DialogClose render={<Button variant="outline" />}>`
+  - useMutation `onSuccess` is the right place to close dialog (`setOpen(false)`) and invalidate queries
+  - Cycle detail API returns `requestCounts: { total, completed, pending, expired }` — use for stat cards and progress bar
+---
