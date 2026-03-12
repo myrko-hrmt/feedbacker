@@ -21,6 +21,7 @@
 - Stripe clover API: `current_period_end` removed from Subscription — use `cancel_at` for period tracking
 - Billing state stored in separate `organization_subscriptions` table (not on neon_auth organizations) since neon_auth tables are read-only
 - For Fastify raw body access in webhook endpoints, collect chunks from `req.raw` stream since bodyParser is disabled
+- shadcn/ui components use base-ui `render` prop (not radix `asChild`) to render as different elements — e.g., `<Button render={<Link href="..." />}>` not `<Button asChild><Link>`
 
 ---
 
@@ -314,4 +315,15 @@
   - shadcn Sheet uses `@base-ui/react/dialog` — SheetTrigger needs `render` prop for custom trigger elements
   - Nav link active state: exact match for /dashboard, startsWith for sub-routes to avoid false positives
   - Role-based filtering: admin sees all 7 nav items, manager sees dashboard/cycles/analytics, member sees dashboard/compare
+---
+
+## 2026-03-12 - US-023
+- Implemented personal dashboard page with pending feedback requests list and next feedback due date card
+- Files changed:
+  - `apps/web/src/app/(dashboard)/dashboard/page.tsx` — replaced placeholder with full dashboard using TanStack Query for data fetching
+- **Learnings for future iterations:**
+  - shadcn/ui Button uses `render` prop (base-ui pattern) instead of `asChild` (radix pattern) for rendering as a different element — e.g., `<Button render={<Link href="..." />}>` not `<Button asChild><Link>`
+  - TanStack Query keys: use `['requests']` for requests list, `['users', 'me']` for user profile — keeps cache invalidation straightforward
+  - API response types for requests include: revieweeName, revieweeEmail, cycleName (joined server-side) — no need for client-side joins
+  - User profile `nextFeedbackDueAt` can be null if no frequency is set — handle both null and present cases in UI
 ---
