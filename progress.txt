@@ -129,3 +129,17 @@
   - GoneException maps to HTTP 410, ConflictException to 409 — NestJS has built-in exception classes for these
   - Template questions are fetched in a separate query (not joined) since they come through cycle → templateId → questions
 ---
+
+## 2026-03-12 - US-011
+- Implemented POST /api/responses/submit as a public endpoint (@AllowAnonymous)
+- Validates input via SubmitResponseSchema, looks up request by token with same 404/410/409 checks as by-token GET
+- Creates feedbackResponses row (reviewerId = NULL if anonymous) and questionResponses rows per answer
+- Updates request status to 'completed' with completedAt timestamp
+- Files changed:
+  - `apps/api/src/modules/responses.controller.ts` — added POST submit endpoint with @AllowAnonymous() and Zod validation
+  - `apps/api/src/modules/responses.service.ts` — added submit() method with token lookup, response creation, and status update
+- **Learnings for future iterations:**
+  - Submit reuses the same token validation logic as getByToken (404/410/409) — could extract to a shared helper if more token endpoints are added
+  - Anonymous handling: set reviewerId to NULL based on request.isAnonymous flag, not cycle type — the flag was already set during activation
+  - Bulk insert for questionResponses uses `.values(array)` — Drizzle handles multi-row insert natively
+---
