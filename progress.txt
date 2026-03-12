@@ -282,3 +282,18 @@
   - Custom RoleGuard uses metadata key `app_roles` to avoid conflict with the package's `ROLES` key
   - @Session() already works via `import * as BetterAuth from '@thallesp/nestjs-better-auth'` — it attaches the session to the request object
 ---
+
+## 2026-03-12 - US-021
+- Implemented sign-in and sign-up auth pages using Better Auth client
+- Added Toaster component to root layout for toast notifications
+- Files changed:
+  - `apps/web/src/app/layout.tsx` — added Toaster import and render
+  - `apps/web/src/app/(auth)/sign-in/page.tsx` — email/password sign-in form with error toast and redirect to /dashboard
+  - `apps/web/src/app/(auth)/sign-up/page.tsx` — name/email/password sign-up form with success/error toasts and redirect to /dashboard
+- **Learnings for future iterations:**
+  - Better Auth client API: `authClient.signIn.email({ email, password })` and `authClient.signUp.email({ name, email, password })` — both return `{ data, error }` where error has `.message`
+  - Sonner toast: import `toast` from `sonner` directly, not from the shadcn component — `toast.error()`, `toast.success()`
+  - The Toaster component uses `useTheme` from `next-themes` but works fine without a ThemeProvider (defaults to system)
+  - Auth pages are client components (`'use client'`) since they use useState and form handlers
+  - shadcn CardFooter has built-in border-top and muted background — good for form submit actions
+---
