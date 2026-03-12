@@ -20,6 +20,13 @@ export const CompareQuerySchema = z.object({
 })
 export type CompareQueryInput = z.infer<typeof CompareQuerySchema>
 
+export const CreateSnapshotSchema = z.object({
+  name: z.string().min(1).max(255),
+  selectedCycleIds: z.array(z.string().uuid()).min(2).max(5),
+  config: z.record(z.string(), z.unknown()).optional(),
+})
+export type CreateSnapshotInput = z.infer<typeof CreateSnapshotSchema>
+
 export const SubmitResponseSchema = z.object({
   token: z.string().uuid(),
   answers: z.array(

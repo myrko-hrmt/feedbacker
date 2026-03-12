@@ -3,7 +3,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common'
-import { eq, and, sql, count, inArray } from 'drizzle-orm'
+import { eq, and, sql, count, inArray, desc } from 'drizzle-orm'
 import { db } from '../db'
 import {
   feedbackRequests,
@@ -11,8 +11,10 @@ import {
   feedbackResponses,
   questionResponses,
   questions,
+  comparisonSnapshots,
 } from '../db/schema'
 import type { CompareResponse } from '@feedbackloop/types'
+import type { CreateSnapshotInput } from '@feedbackloop/zod-schemas'
 
 const MIN_RESPONSES = 3
 
@@ -134,5 +136,75 @@ export class CompareService {
     }
 
     return result
+  }
+
+  async createSnapshot(
+    data: CreateSnapshotInput,
+    userId: string,
+    orgId: string,
+  ) {
+    const [snapshot] = await db
+      .insert(comparisonSnapshots)
+      .values({
+        organizationId: orgId,
+        userId,
+        name: data.name,
+        selectedCycleIds: data.selectedCycleIds,
+        config: data.config ?? null,
+      })
+      .returning()
+
+    return snapshot
+  }
+
+  async findAllSnapshots(userId: string, orgId: string) {
+    return db
+      .select()
+      .from(comparisonSnapshots)
+      .where(
+        and(
+          eq(comparisonSnapshots.organizationId, orgId),
+          eq(comparisonSnapshots.userId, userId),
+        ),
+      )
+      .orderBy(desc(comparisonSnapshots.createdAt))
+  }
+
+  async findOneSnapshot(id: string, userId: string, orgId: string) {
+    const [snapshot] = await db
+      .select()
+      .from(comparisonSnapshots)
+      .where(
+        and(
+          eq(comparisonSnapshots.organizationId, orgId),
+          eq(comparisonSnapshots.userId, userId),
+          eq(comparisonSnapshots.id, id),
+        ),
+      )
+
+    if (!snapshot) {
+      throw new NotFoundException()
+    }
+
+    return snapshot
+  }
+
+  async deleteSnapshot(id: string, userId: string, orgId: string) {
+    const [deleted] = await db
+      .delete(comparisonSnapshots)
+      .where(
+        and(
+          eq(comparisonSnapshots.organizationId, orgId),
+          eq(comparisonSnapshots.userId, userId),
+          eq(comparisonSnapshots.id, id),
+        ),
+      )
+      .returning()
+
+    if (!deleted) {
+      throw new NotFoundException()
+    }
+
+    return { success: true }
   }
 }
