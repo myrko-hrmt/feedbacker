@@ -7,9 +7,12 @@ import { eq, and } from 'drizzle-orm'
 import { db } from '../db'
 import { userProfiles, usersSync } from '../db/schema'
 import type { UpdateFrequencyInput } from '@feedbackloop/zod-schemas'
+import { BillingService } from './billing.service'
 
 @Injectable()
 export class UsersService {
+  constructor(private readonly billingService: BillingService) {}
+
   async getMe(userId: string, organizationId: string) {
     const [existing] = await db
       .select({
@@ -37,6 +40,9 @@ export class UsersService {
     if (existing) {
       return existing
     }
+
+    // Check user limit before creating new profile
+    await this.billingService.checkUserLimit(organizationId)
 
     // Create profile on first access
     await db.insert(userProfiles).values({

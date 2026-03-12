@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, HttpException } from '@nestjs/common'
 import Stripe from 'stripe'
 import { eq, and, count } from 'drizzle-orm'
 import { db } from '../db'
@@ -12,6 +12,19 @@ import type { Plan } from '@feedbackloop/types'
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '')
 
 const PLAN_PRICE_MAP: Record<string, Plan> = {}
+
+interface PlanLimits {
+  maxUsers: number | null // null = unlimited
+  maxActiveCycles: number | null
+  comparisonAllowed: boolean
+}
+
+const PLAN_LIMITS: Record<Plan, PlanLimits> = {
+  free: { maxUsers: 5, maxActiveCycles: 1, comparisonAllowed: false },
+  starter: { maxUsers: 25, maxActiveCycles: 3, comparisonAllowed: true },
+  pro: { maxUsers: null, maxActiveCycles: null, comparisonAllowed: true },
+  enterprise: { maxUsers: null, maxActiveCycles: null, comparisonAllowed: true },
+}
 
 @Injectable()
 export class BillingService {
@@ -190,6 +203,58 @@ export class BillingService {
     if (nickname?.includes('pro')) return 'pro'
     if (nickname?.includes('starter')) return 'starter'
     return 'starter'
+  }
+
+  async checkCycleLimit(organizationId: string): Promise<void> {
+    const sub = await this.getOrCreateSubscription(organizationId)
+    const limits = PLAN_LIMITS[sub.plan as Plan] ?? PLAN_LIMITS.free
+    if (limits.maxActiveCycles === null) return
+
+    const [result] = await db
+      .select({ count: count() })
+      .from(feedbackCycles)
+      .where(
+        and(
+          eq(feedbackCycles.organizationId, organizationId),
+          eq(feedbackCycles.status, 'active'),
+        ),
+      )
+
+    if ((result?.count ?? 0) >= limits.maxActiveCycles) {
+      throw new HttpException(
+        { code: 'PLAN_LIMIT_EXCEEDED', message: `Your plan allows ${limits.maxActiveCycles} active cycle(s)` },
+        402,
+      )
+    }
+  }
+
+  async checkComparisonAllowed(organizationId: string): Promise<void> {
+    const sub = await this.getOrCreateSubscription(organizationId)
+    const limits = PLAN_LIMITS[sub.plan as Plan] ?? PLAN_LIMITS.free
+    if (!limits.comparisonAllowed) {
+      throw new HttpException(
+        { code: 'PLAN_LIMIT_EXCEEDED', message: 'Comparison is not available on the free plan' },
+        402,
+      )
+    }
+  }
+
+  async checkUserLimit(organizationId: string): Promise<void> {
+    const sub = await this.getOrCreateSubscription(organizationId)
+    const limits = PLAN_LIMITS[sub.plan as Plan] ?? PLAN_LIMITS.free
+    if (limits.maxUsers === null) return
+
+    const [result] = await db
+      .select({ count: count() })
+      .from(userProfiles)
+      .where(eq(userProfiles.organizationId, organizationId))
+
+    if ((result?.count ?? 0) >= limits.maxUsers) {
+      throw new HttpException(
+        { code: 'PLAN_LIMIT_EXCEEDED', message: `Your plan allows ${limits.maxUsers} user(s)` },
+        402,
+      )
+    }
   }
 
   constructEvent(rawBody: Buffer, signature: string): Stripe.Event {

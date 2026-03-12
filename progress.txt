@@ -250,3 +250,18 @@
   - `getOrCreateSubscription()` pattern: auto-creates free plan row on first access, avoids null checks everywhere
   - Webhook handler uses `constructEvent` for signature verification — separated into its own method for testability
 ---
+
+## 2026-03-12 - US-019
+- Implemented BillingGuard plan limit enforcement via helper methods on BillingService
+- Files changed:
+  - `apps/api/src/modules/billing.service.ts` — added PLAN_LIMITS config, checkCycleLimit(), checkComparisonAllowed(), checkUserLimit() methods
+  - `apps/api/src/modules/cycles.service.ts` — injected BillingService, added cycle limit check in create()
+  - `apps/api/src/modules/compare.service.ts` — injected BillingService, added comparison allowed check in compare()
+  - `apps/api/src/modules/users.service.ts` — injected BillingService, added user limit check before auto-create in getMe()
+- **Learnings for future iterations:**
+  - Plan limit enforcement uses helper methods on BillingService rather than a NestJS Guard — simpler since limits vary per action type (cycles vs users vs comparison)
+  - HTTP 402 (Payment Required) via `new HttpException({ code: 'PLAN_LIMIT_EXCEEDED', message }, 402)` — no built-in NestJS exception for 402
+  - Free plan: 5 users, 1 active cycle, no comparison. Starter: 25 users, 3 active cycles. Pro/Enterprise: unlimited
+  - User limit checked only on auto-create (first access) in getMe(), not on every getMe() call — existing users aren't blocked
+  - Cycle limit checks active cycle count (not draft/closed), so creating draft cycles and then activating them is still controlled since create() checks active count
+---

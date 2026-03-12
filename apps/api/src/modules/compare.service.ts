@@ -15,16 +15,21 @@ import {
 } from '../db/schema'
 import type { CompareResponse } from '@feedbackloop/types'
 import type { CreateSnapshotInput } from '@feedbackloop/zod-schemas'
+import { BillingService } from './billing.service'
 
 const MIN_RESPONSES = 3
 
 @Injectable()
 export class CompareService {
+  constructor(private readonly billingService: BillingService) {}
+
   async compare(
     cycleIds: string[],
     userId: string,
     orgId: string,
   ): Promise<CompareResponse> {
+    await this.billingService.checkComparisonAllowed(orgId)
+
     // Verify all cycles belong to the user's org and are closed
     const cycles = await db
       .select({

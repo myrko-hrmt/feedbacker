@@ -7,10 +7,14 @@ import { eq, and, desc, count, sql, inArray, or } from 'drizzle-orm'
 import { db } from '../db'
 import { feedbackCycles, feedbackRequests, userProfiles } from '../db/schema'
 import { QueueService } from './queue.service'
+import { BillingService } from './billing.service'
 
 @Injectable()
 export class CyclesService {
-  constructor(private readonly queueService: QueueService) {}
+  constructor(
+    private readonly queueService: QueueService,
+    private readonly billingService: BillingService,
+  ) {}
   async create(
     organizationId: string,
     createdBy: string,
@@ -22,6 +26,8 @@ export class CyclesService {
       templateId?: string
     },
   ) {
+    await this.billingService.checkCycleLimit(organizationId)
+
     const [cycle] = await db
       .insert(feedbackCycles)
       .values({
