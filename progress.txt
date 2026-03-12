@@ -453,3 +453,19 @@
   - Cycle selector uses toggle-style buttons (not Select dropdown) since multi-select with visual feedback works better for 2-5 item selection
   - CompareResponse.delta is a Record<string, number> — positive values shown in green, negative in red
 ---
+
+## 2026-03-12 - US-033
+- Implemented snapshot save/load on the compare page at /app/(dashboard)/compare/page.tsx
+- "Save Snapshot" button opens dialog with name input — saves current cycleIds and active tab via POST /api/compare/snapshots
+- "Saved Snapshots" dialog lists existing snapshots with load and delete actions
+- URL param support: /dashboard/compare?snapshot=:id loads snapshot on page mount
+- Loading a snapshot restores selected cycle IDs and active chart tab
+- Controlled Tabs state (value/onValueChange) to track and restore active tab from snapshot config
+- Files changed:
+  - `apps/web/src/app/(dashboard)/compare/page.tsx` — added snapshot save dialog, snapshots list dialog, URL param loading, controlled tabs, save/delete mutations
+- **Learnings for future iterations:**
+  - base-ui Tabs supports controlled mode with `value` and `onValueChange` — `onValueChange` receives `(value, eventDetails)`, value can be null so guard with `val != null`
+  - Snapshot config is a generic `Record<string, unknown>` JSONB field — use it to store UI state like active tab
+  - `useSearchParams()` from next/navigation for reading URL params, `router.replace()` for updating URL without navigation
+  - Use a `snapshotLoaded` boolean flag to prevent re-loading snapshot data on every render cycle
+---
