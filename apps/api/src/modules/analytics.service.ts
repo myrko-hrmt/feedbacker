@@ -2,7 +2,7 @@ import {
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common'
-import { eq, and, sql, count } from 'drizzle-orm'
+import { eq, and, sql, count, isNotNull } from 'drizzle-orm'
 import { db } from '../db'
 import {
   feedbackRequests,
@@ -16,6 +16,98 @@ const MIN_RESPONSES = 3
 
 @Injectable()
 export class AnalyticsService {
+  async getOrgAnalytics(orgId: string) {
+    // Org-wide averages per dimension across all closed cycles
+    const dimensionRows = await db
+      .select({
+        dimension: questions.dimension,
+        average: sql<number>`round(avg(${questionResponses.rating})::numeric, 2)::float`,
+        count: count(),
+      })
+      .from(questionResponses)
+      .innerJoin(
+        feedbackResponses,
+        eq(questionResponses.responseId, feedbackResponses.id),
+      )
+      .innerJoin(
+        feedbackRequests,
+        eq(feedbackResponses.requestId, feedbackRequests.id),
+      )
+      .innerJoin(
+        feedbackCycles,
+        eq(feedbackRequests.cycleId, feedbackCycles.id),
+      )
+      .innerJoin(
+        questions,
+        eq(questionResponses.questionId, questions.id),
+      )
+      .where(
+        and(
+          eq(feedbackCycles.organizationId, orgId),
+          eq(feedbackCycles.status, 'closed'),
+          eq(feedbackRequests.status, 'completed'),
+          isNotNull(questionResponses.rating),
+        ),
+      )
+      .groupBy(questions.dimension)
+
+    const dimensions: Record<string, { average: number; count: number }> = {}
+    for (const row of dimensionRows) {
+      dimensions[row.dimension] = {
+        average: row.average,
+        count: row.count,
+      }
+    }
+
+    // Cycle completion rates
+    const cycleStats = await db
+      .select({
+        cycleId: feedbackCycles.id,
+        cycleName: feedbackCycles.name,
+        totalRequests: count(),
+        completedRequests: sql<number>`count(CASE WHEN ${feedbackRequests.status} = 'completed' THEN 1 END)::int`,
+      })
+      .from(feedbackCycles)
+      .innerJoin(
+        feedbackRequests,
+        eq(feedbackRequests.cycleId, feedbackCycles.id),
+      )
+      .where(
+        and(
+          eq(feedbackCycles.organizationId, orgId),
+          eq(feedbackCycles.status, 'closed'),
+        ),
+      )
+      .groupBy(feedbackCycles.id, feedbackCycles.name)
+
+    const cycles = cycleStats.map((c) => ({
+      cycleId: c.cycleId,
+      cycleName: c.cycleName,
+      totalRequests: c.totalRequests,
+      completedRequests: c.completedRequests,
+      completionRate:
+        c.totalRequests > 0
+          ? Math.round((c.completedRequests / c.totalRequests) * 100)
+          : 0,
+    }))
+
+    // Total response count
+    const [responseStats] = await db
+      .select({ total: count() })
+      .from(feedbackResponses)
+      .innerJoin(
+        feedbackRequests,
+        eq(feedbackResponses.requestId, feedbackRequests.id),
+      )
+      .where(eq(feedbackRequests.organizationId, orgId))
+
+    return {
+      dimensions,
+      cycles,
+      totalResponses: responseStats?.total ?? 0,
+    }
+  }
+
   async getPersonalAnalytics(userId: string, orgId: string) {
     // Get all completed cycles where this user was the reviewee
     const cycleRows = await db
