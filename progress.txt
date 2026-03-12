@@ -361,3 +361,15 @@
   - Use `render` prop on Button for Link wrapping (base-ui pattern): `<Button render={<Link href="..." />}>`
   - Wrap entire Card in Link for clickable rows — add `hover:bg-muted/50` transition for hover feedback
 ---
+
+## 2026-03-12 - US-027
+- Implemented create cycle form at /app/(dashboard)/cycles/new/page.tsx
+- Files changed:
+  - `apps/web/src/app/(dashboard)/cycles/new/page.tsx` — form with name input, type select (360/peer/manager/self/upward), start/end date pickers, optional template select, client-side validation, POST to /api/cycles, redirect on success
+- **Learnings for future iterations:**
+  - base-ui Select `onValueChange` can receive null — guard with `if (val)` before setting state
+  - Date inputs use `type="date"` with string values (YYYY-MM-DD format), convert to ISO string with `new Date(val).toISOString()` before sending to API
+  - CreateCycleSchema from packages/zod-schemas validates: name (1-255 chars), type (enum), startsAt/endsAt (datetime strings), templateId (optional UUID)
+  - Template select populated via GET /api/templates — includes both global and org-scoped templates
+  - Form uses manual validation function rather than Zod client-side since the schema expects ISO datetime strings but the HTML date input gives YYYY-MM-DD
+---
