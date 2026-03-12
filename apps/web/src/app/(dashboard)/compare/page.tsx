@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { get } from '@/lib/api-client'
+import { useState, useMemo, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams, useRouter } from 'next/navigation'
+import { get, post, del } from '@/lib/api-client'
 import {
   Card,
   CardContent,
@@ -14,7 +15,19 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { GitCompare, Radar, BarChart3, TrendingUp, X } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from '@/components/ui/dialog'
+import { GitCompare, Radar, BarChart3, TrendingUp, X, Save, BookmarkCheck, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   RadarChart,
   PolarGrid,
@@ -49,6 +62,14 @@ interface CompareResponse {
     dimensions: Record<string, { average: number; count: number }>
   }>
   delta: Record<string, number>
+}
+
+interface Snapshot {
+  id: string
+  name: string
+  selectedCycleIds: string[]
+  config: Record<string, unknown>
+  createdAt: string
 }
 
 const DIMENSION_LABELS: Record<string, string> = {
@@ -189,6 +210,15 @@ function TrendLineChart({ data }: { data: CompareResponse }) {
 
 export default function ComparePage() {
   const [selectedCycleIds, setSelectedCycleIds] = useState<string[]>([])
+  const [activeTab, setActiveTab] = useState('radar')
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false)
+  const [snapshotName, setSnapshotName] = useState('')
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false)
+  const [snapshotLoaded, setSnapshotLoaded] = useState(false)
+
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const queryClient = useQueryClient()
 
   const {
     data: cycles,
@@ -202,6 +232,57 @@ export default function ComparePage() {
     () => (cycles ?? []).filter((c) => c.status === 'closed'),
     [cycles],
   )
+
+  // Snapshots query
+  const { data: snapshots, isLoading: snapshotsLoading } = useQuery({
+    queryKey: ['compare', 'snapshots'],
+    queryFn: () => get<Snapshot[]>('/api/compare/snapshots'),
+  })
+
+  // Load snapshot from URL param on mount
+  const snapshotIdParam = searchParams.get('snapshot')
+  const { data: loadedSnapshot } = useQuery({
+    queryKey: ['compare', 'snapshots', snapshotIdParam],
+    queryFn: () => get<Snapshot>(`/api/compare/snapshots/${snapshotIdParam}`),
+    enabled: !!snapshotIdParam && !snapshotLoaded,
+  })
+
+  useEffect(() => {
+    if (loadedSnapshot && !snapshotLoaded) {
+      setSelectedCycleIds(loadedSnapshot.selectedCycleIds)
+      if (typeof loadedSnapshot.config?.activeTab === 'string') {
+        setActiveTab(loadedSnapshot.config.activeTab)
+      }
+      setSnapshotLoaded(true)
+    }
+  }, [loadedSnapshot, snapshotLoaded])
+
+  // Save snapshot mutation
+  const saveMutation = useMutation({
+    mutationFn: (data: { name: string; selectedCycleIds: string[]; config: Record<string, unknown> }) =>
+      post<Snapshot>('/api/compare/snapshots', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['compare', 'snapshots'] })
+      toast.success('Snapshot saved')
+      setSaveDialogOpen(false)
+      setSnapshotName('')
+    },
+    onError: () => {
+      toast.error('Failed to save snapshot')
+    },
+  })
+
+  // Delete snapshot mutation
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => del(`/api/compare/snapshots/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['compare', 'snapshots'] })
+      toast.success('Snapshot deleted')
+    },
+    onError: () => {
+      toast.error('Failed to delete snapshot')
+    },
+  })
 
   const cycleIdsParam = selectedCycleIds.join(',')
   const {
@@ -229,9 +310,125 @@ export default function ComparePage() {
     setSelectedCycleIds((prev) => prev.filter((id) => id !== cycleId))
   }
 
+  function handleSaveSnapshot() {
+    if (!snapshotName.trim()) return
+    saveMutation.mutate({
+      name: snapshotName.trim(),
+      selectedCycleIds,
+      config: { activeTab },
+    })
+  }
+
+  function handleLoadSnapshot(snapshot: Snapshot) {
+    setSelectedCycleIds(snapshot.selectedCycleIds)
+    if (typeof snapshot.config?.activeTab === 'string') {
+      setActiveTab(snapshot.config.activeTab)
+    }
+    setSnapshotsOpen(false)
+    router.replace(`/dashboard/compare?snapshot=${snapshot.id}`)
+  }
+
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Compare Feedback</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Compare Feedback</h1>
+        <div className="flex items-center gap-2">
+          {/* Saved Snapshots */}
+          <Dialog open={snapshotsOpen} onOpenChange={setSnapshotsOpen}>
+            <DialogTrigger render={<Button variant="outline" size="sm" />}>
+              <BookmarkCheck className="mr-1.5 size-4" />
+              Saved Snapshots
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Saved Snapshots</DialogTitle>
+                <DialogDescription>
+                  Load a previously saved comparison view.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="max-h-64 space-y-2 overflow-y-auto">
+                {snapshotsLoading ? (
+                  <div className="space-y-2">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                ) : !snapshots?.length ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">
+                    No saved snapshots yet.
+                  </p>
+                ) : (
+                  snapshots.map((snap) => (
+                    <div
+                      key={snap.id}
+                      className="flex items-center justify-between rounded-md border px-3 py-2"
+                    >
+                      <button
+                        type="button"
+                        className="flex-1 text-left text-sm hover:underline"
+                        onClick={() => handleLoadSnapshot(snap)}
+                      >
+                        <span className="font-medium">{snap.name}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {snap.selectedCycleIds.length} cycles
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ml-2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                        onClick={() => deleteMutation.mutate(snap.id)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {/* Save Snapshot */}
+          <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
+            <DialogTrigger
+              render={
+                <Button
+                  size="sm"
+                  disabled={selectedCycleIds.length < 2}
+                />
+              }
+            >
+              <Save className="mr-1.5 size-4" />
+              Save Snapshot
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Save Comparison Snapshot</DialogTitle>
+                <DialogDescription>
+                  Save the current cycle selection and chart view for quick access later.
+                </DialogDescription>
+              </DialogHeader>
+              <Input
+                placeholder="Snapshot name"
+                value={snapshotName}
+                onChange={(e) => setSnapshotName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSaveSnapshot()
+                }}
+              />
+              <DialogFooter>
+                <DialogClose render={<Button variant="outline" />}>
+                  Cancel
+                </DialogClose>
+                <Button
+                  onClick={handleSaveSnapshot}
+                  disabled={!snapshotName.trim() || saveMutation.isPending}
+                >
+                  {saveMutation.isPending ? 'Saving...' : 'Save'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
 
       {/* Cycle selector */}
       <Card>
@@ -349,7 +546,7 @@ export default function ComparePage() {
       ) : compareData ? (
         <Card>
           <CardContent className="pt-6">
-            <Tabs defaultValue="radar">
+            <Tabs value={activeTab} onValueChange={(val) => { if (val != null) setActiveTab(String(val)) }}>
               <TabsList>
                 <TabsTrigger value="radar">
                   <Radar className="mr-1 size-4" />
