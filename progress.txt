@@ -91,3 +91,15 @@
   - The activate endpoint returns 422 (UnprocessableEntityException) if cycle is not in draft status — this is different from other guards that return NotFoundException
   - Pair generation queries userProfiles for org members and uses managerId for manager/upward type pairings
 ---
+
+## 2026-03-12 - US-008
+- Implemented PATCH /api/cycles/:id/close endpoint with frequency recalculation
+- Files changed:
+  - `apps/api/src/modules/cycles.controller.ts` — added PATCH :id/close endpoint with admin/manager role check
+  - `apps/api/src/modules/cycles.service.ts` — added close() method that expires pending/in_progress requests, recalculates nextFeedbackDueAt for all participants, and transitions cycle to closed
+- **Learnings for future iterations:**
+  - Use `or()` from drizzle-orm to match multiple status values in a single update: `or(eq(status, 'pending'), eq(status, 'in_progress'))`
+  - Use `inArray()` from drizzle-orm to query multiple IDs at once when fetching participant profiles
+  - Frequency days mapping includes biweekly=14 (not in the PRD frequency enum but exists in schema) — use a helper method `getFrequencyDays()` with fallback to customDays or 30
+  - Close endpoint returns 422 (UnprocessableEntityException) if cycle is not active, consistent with activate endpoint pattern
+---
