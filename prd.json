@@ -327,7 +327,7 @@
         "Typecheck passes"
       ],
       "priority": 20,
-      "passes": false,
+      "passes": true,
       "notes": "This may already be partially handled by nestjs-better-auth — verify and fill gaps"
     },
     {

@@ -3,6 +3,9 @@
 - Session org ID is at `session.session.activeOrganizationId`, user ID at `session.user.id`
 - neon_auth schema tables (organizations, members, users_sync) are referenced in `apps/api/src/db/schema.ts` — do NOT modify these tables, only read/reference them
 - Role check for admin: query `user_profiles.role` from DB, throw `NotFoundException` (not ForbiddenException) on mismatch — per spec, don't reveal resource existence
+- `@AllowAnonymous()` must re-export from `@thallesp/nestjs-better-auth` — the package's AuthGuard checks for metadata key `"PUBLIC"`, custom implementations with different keys are silently ignored
+- Custom `@Roles()` decorator at `common/decorators/roles.decorator.ts` uses metadata key `app_roles` — distinct from the package's `@Roles()` which checks `session.user.role`
+- `RoleGuard` at `common/guards/role.guard.ts` checks `user_profiles.role` from DB — use with `@UseGuards(RoleGuard)` on controller methods or classes
 - The API uses Fastify adapter (not Express), global prefix is `api`, bodyParser disabled for Better Auth compatibility
 - Zod v4 `z.record()` requires both key and value schemas: use `z.record(z.string(), z.unknown())` not `z.record(z.unknown())`
 - To get user profile with auth data, innerJoin userProfiles with usersSync on id and select explicit fields from both tables
@@ -264,4 +267,18 @@
   - Free plan: 5 users, 1 active cycle, no comparison. Starter: 25 users, 3 active cycles. Pro/Enterprise: unlimited
   - User limit checked only on auto-create (first access) in getMe(), not on every getMe() call — existing users aren't blocked
   - Cycle limit checks active cycle count (not draft/closed), so creating draft cycles and then activating them is still controlled since create() checks active count
+---
+
+## 2026-03-12 - US-020
+- Wired up auth module with proper decorators and RoleGuard
+- Files changed:
+  - `apps/api/src/common/decorators/allow-anonymous.decorator.ts` — fixed to re-export from @thallesp/nestjs-better-auth (was using wrong metadata key "allowAnonymous" instead of "PUBLIC")
+  - `apps/api/src/common/decorators/roles.decorator.ts` — new custom @Roles() decorator using "app_roles" metadata key
+  - `apps/api/src/common/guards/role.guard.ts` — new RoleGuard that reads role from user_profiles table and throws NotFoundException on mismatch
+  - `apps/api/src/modules/auth/auth.module.ts` — updated with documentation of available auth decorators and guards
+- **Learnings for future iterations:**
+  - The @thallesp/nestjs-better-auth package's AuthGuard checks for metadata key `"PUBLIC"` — any custom @AllowAnonymous with a different key will be silently ignored
+  - The package exports its own @Roles() which checks session.user.role (Better Auth admin plugin) — our app needs a custom @Roles() that checks user_profiles.role from DB instead
+  - Custom RoleGuard uses metadata key `app_roles` to avoid conflict with the package's `ROLES` key
+  - @Session() already works via `import * as BetterAuth from '@thallesp/nestjs-better-auth'` — it attaches the session to the request object
 ---
