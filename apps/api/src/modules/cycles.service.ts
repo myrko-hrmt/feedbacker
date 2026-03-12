@@ -1,7 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import {
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common'
 import { eq, and, desc, count, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { feedbackCycles, feedbackRequests } from '../db/schema'
+import { feedbackCycles, feedbackRequests, userProfiles } from '../db/schema'
 
 @Injectable()
 export class CyclesService {
@@ -156,5 +160,160 @@ export class CyclesService {
       .returning()
 
     return updated
+  }
+
+  async activate(id: string, organizationId: string) {
+    const [cycle] = await db
+      .select()
+      .from(feedbackCycles)
+      .where(
+        and(
+          eq(feedbackCycles.id, id),
+          eq(feedbackCycles.organizationId, organizationId),
+        ),
+      )
+
+    if (!cycle) {
+      throw new NotFoundException()
+    }
+
+    if (cycle.status !== 'draft') {
+      throw new UnprocessableEntityException(
+        'Cycle must be in draft status to activate',
+      )
+    }
+
+    // Get all org members
+    const orgMembers = await db
+      .select({ id: userProfiles.id, managerId: userProfiles.managerId })
+      .from(userProfiles)
+      .where(eq(userProfiles.organizationId, organizationId))
+
+    // Generate reviewer-reviewee pairs based on cycle type
+    const pairs = this.generatePairs(cycle.type, orgMembers)
+
+    // Determine if anonymous
+    const forceAnonymous = cycle.type === '360' || cycle.type === 'peer'
+
+    // Insert feedback requests
+    const requestValues = pairs.map((pair) => ({
+      organizationId,
+      cycleId: id,
+      revieweeId: pair.revieweeId,
+      reviewerId: pair.reviewerId,
+      feedbackType: pair.feedbackType as
+        | 'peer'
+        | 'manager'
+        | 'direct_report'
+        | 'self'
+        | 'external',
+      isAnonymous: forceAnonymous || false,
+      status: 'pending' as const,
+      dueAt: cycle.endsAt,
+    }))
+
+    let requestCount = 0
+    if (requestValues.length > 0) {
+      const inserted = await db
+        .insert(feedbackRequests)
+        .values(requestValues)
+        .returning({ id: feedbackRequests.id })
+      requestCount = inserted.length
+    }
+
+    // Update cycle status to active
+    const [activated] = await db
+      .update(feedbackCycles)
+      .set({ status: 'active' })
+      .where(eq(feedbackCycles.id, id))
+      .returning()
+
+    return { ...activated, requestCount }
+  }
+
+  private generatePairs(
+    cycleType: string,
+    members: { id: string; managerId: string | null }[],
+  ): {
+    revieweeId: string
+    reviewerId: string | null
+    feedbackType: string
+  }[] {
+    const pairs: {
+      revieweeId: string
+      reviewerId: string | null
+      feedbackType: string
+    }[] = []
+
+    switch (cycleType) {
+      case '360':
+        // Everyone reviews everyone else
+        for (const reviewee of members) {
+          for (const reviewer of members) {
+            if (reviewer.id !== reviewee.id) {
+              pairs.push({
+                revieweeId: reviewee.id,
+                reviewerId: reviewer.id,
+                feedbackType: 'peer',
+              })
+            }
+          }
+        }
+        break
+
+      case 'peer':
+        // Same as 360 — peer reviews
+        for (const reviewee of members) {
+          for (const reviewer of members) {
+            if (reviewer.id !== reviewee.id) {
+              pairs.push({
+                revieweeId: reviewee.id,
+                reviewerId: reviewer.id,
+                feedbackType: 'peer',
+              })
+            }
+          }
+        }
+        break
+
+      case 'manager':
+        // Managers review their direct reports
+        for (const member of members) {
+          if (member.managerId) {
+            pairs.push({
+              revieweeId: member.id,
+              reviewerId: member.managerId,
+              feedbackType: 'manager',
+            })
+          }
+        }
+        break
+
+      case 'self':
+        // Everyone reviews themselves
+        for (const member of members) {
+          pairs.push({
+            revieweeId: member.id,
+            reviewerId: member.id,
+            feedbackType: 'self',
+          })
+        }
+        break
+
+      case 'upward':
+        // Direct reports review their manager
+        for (const member of members) {
+          if (member.managerId) {
+            pairs.push({
+              revieweeId: member.managerId,
+              reviewerId: member.id,
+              feedbackType: 'direct_report',
+            })
+          }
+        }
+        break
+    }
+
+    return pairs
   }
 }
