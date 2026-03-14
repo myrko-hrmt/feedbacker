@@ -5,6 +5,10 @@ import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { authClient } from '@/lib/auth-client'
 import { get } from '@/lib/api-client'
+import { useActiveOrg } from '@/hooks/use-active-org'
+import { useI18n } from '@/lib/i18n'
+import { OrgSwitcher } from '@/components/org-switcher'
+import { LanguageSwitcher } from '@/components/language-switcher'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -34,16 +38,17 @@ interface UserProfile {
   name: string
   email: string
   role: UserRole
+  needsOrganization?: boolean
 }
 
 const navItems = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'manager', 'member'] as UserRole[] },
-  { href: '/dashboard/cycles', label: 'Cycles', icon: RefreshCcw, roles: ['admin', 'manager'] as UserRole[] },
-  { href: '/dashboard/templates', label: 'Templates', icon: FileText, roles: ['admin'] as UserRole[] },
-  { href: '/dashboard/compare', label: 'Compare', icon: GitCompareArrows, roles: ['admin', 'manager', 'member'] as UserRole[] },
-  { href: '/dashboard/analytics', label: 'Analytics', icon: BarChart3, roles: ['admin', 'manager'] as UserRole[] },
-  { href: '/dashboard/users', label: 'Users', icon: Users, roles: ['admin'] as UserRole[] },
-  { href: '/dashboard/settings', label: 'Settings', icon: Settings, roles: ['admin'] as UserRole[] },
+  { href: '/dashboard', labelKey: 'nav.dashboard' as const, icon: LayoutDashboard, roles: ['admin', 'manager', 'member'] as UserRole[] },
+  { href: '/cycles', labelKey: 'nav.cycles' as const, icon: RefreshCcw, roles: ['admin', 'manager'] as UserRole[] },
+  { href: '/templates', labelKey: 'nav.templates' as const, icon: FileText, roles: ['admin'] as UserRole[] },
+  { href: '/compare', labelKey: 'nav.compare' as const, icon: GitCompareArrows, roles: ['admin', 'manager', 'member'] as UserRole[] },
+  { href: '/analytics', labelKey: 'nav.analytics' as const, icon: BarChart3, roles: ['admin', 'manager'] as UserRole[] },
+  { href: '/users', labelKey: 'nav.users' as const, icon: Users, roles: ['admin'] as UserRole[] },
+  { href: '/settings', labelKey: 'nav.settings' as const, icon: Settings, roles: ['admin'] as UserRole[] },
 ]
 
 function getInitials(name: string): string {
@@ -59,18 +64,22 @@ function SidebarContent({
   user,
   loading,
   pathname,
+  organizations,
+  activeOrgId,
+  onSwitchOrg,
   onSignOut,
   onLinkClick,
 }: {
   user: UserProfile | null
   loading: boolean
   pathname: string
+  organizations: { id: string; name: string; slug: string | null }[]
+  activeOrgId: string | null
+  onSwitchOrg: (orgId: string) => void
   onSignOut: () => void
   onLinkClick?: () => void
 }) {
-  const visibleItems = navItems.filter(
-    (item) => !user || item.roles.includes(user.role)
-  )
+  const { t } = useI18n()
 
   return (
     <div className="flex h-full flex-col">
@@ -96,10 +105,16 @@ function SidebarContent({
         ) : null}
       </div>
 
+      <OrgSwitcher
+        organizations={organizations}
+        activeOrgId={activeOrgId}
+        onSwitch={onSwitchOrg}
+      />
+
       <Separator />
 
       <nav className="flex-1 space-y-1 p-2">
-        {visibleItems.map((item) => {
+        {navItems.map((item) => {
           const isActive =
             pathname === item.href ||
             (item.href !== '/dashboard' && pathname.startsWith(item.href))
@@ -115,7 +130,7 @@ function SidebarContent({
               }`}
             >
               <item.icon className="size-4" />
-              {item.label}
+              {t(item.labelKey)}
             </Link>
           )
         })}
@@ -123,13 +138,14 @@ function SidebarContent({
 
       <Separator />
 
-      <div className="p-2">
+      <div className="space-y-1 p-2">
+        <LanguageSwitcher />
         <button
           onClick={onSignOut}
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <LogOut className="size-4" />
-          Sign out
+          {t('nav.signOut')}
         </button>
       </div>
     </div>
@@ -146,16 +162,28 @@ export default function DashboardLayout({
   const [user, setUser] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const { isReady, activeOrgId, organizations, needsOnboarding, switchOrg } = useActiveOrg()
 
   useEffect(() => {
-    async function loadUser() {
+    if (!isReady) return
+
+    if (needsOnboarding) {
+      router.replace('/onboarding')
+      return
+    }
+
+    if (!activeOrgId) {
+      router.replace('/sign-in')
+      return
+    }
+
+    async function loadProfile() {
       try {
-        const session = await authClient.getSession()
-        if (!session.data?.user) {
-          router.replace('/sign-in')
+        const profile = await get<UserProfile>('/api/users/me')
+        if (profile.needsOrganization) {
+          router.replace('/onboarding')
           return
         }
-        const profile = await get<UserProfile>('/api/users/me')
         setUser(profile)
       } catch {
         router.replace('/sign-in')
@@ -163,8 +191,8 @@ export default function DashboardLayout({
         setLoading(false)
       }
     }
-    loadUser()
-  }, [router])
+    loadProfile()
+  }, [isReady, activeOrgId, needsOnboarding, router])
 
   async function handleSignOut() {
     await authClient.signOut()
@@ -179,6 +207,9 @@ export default function DashboardLayout({
           user={user}
           loading={loading}
           pathname={pathname}
+          organizations={organizations}
+          activeOrgId={activeOrgId}
+          onSwitchOrg={switchOrg}
           onSignOut={handleSignOut}
         />
       </aside>
@@ -198,6 +229,9 @@ export default function DashboardLayout({
                 user={user}
                 loading={loading}
                 pathname={pathname}
+                organizations={organizations}
+                activeOrgId={activeOrgId}
+                onSwitchOrg={switchOrg}
                 onSignOut={handleSignOut}
                 onLinkClick={() => setMobileOpen(false)}
               />

@@ -9,7 +9,13 @@ import {
 } from '../db/schema'
 import type { Plan } from '@feedbackloop/types'
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '')
+let _stripe: Stripe | undefined
+function getStripe(): Stripe {
+  if (!_stripe) {
+    _stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '')
+  }
+  return _stripe
+}
 
 const PLAN_PRICE_MAP: Record<string, Plan> = {}
 
@@ -49,7 +55,7 @@ export class BillingService {
     let customerId = sub.stripeCustomerId
 
     if (!customerId) {
-      const customer = await stripe.customers.create({
+      const customer = await getStripe().customers.create({
         metadata: { organizationId },
       })
       customerId = customer.id
@@ -59,7 +65,7 @@ export class BillingService {
         .where(eq(organizationSubscriptions.organizationId, organizationId))
     }
 
-    const session = await stripe.checkout.sessions.create({
+    const session = await getStripe().checkout.sessions.create({
       customer: customerId,
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
@@ -128,7 +134,7 @@ export class BillingService {
         : subDetails.subscription?.id
     if (!subscriptionId) return
 
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+    const subscription = await getStripe().subscriptions.retrieve(subscriptionId)
     const plan = this.resolvePlan(subscription)
     const customerId =
       typeof subscription.customer === 'string'
@@ -258,7 +264,7 @@ export class BillingService {
   }
 
   constructEvent(rawBody: Buffer, signature: string): Stripe.Event {
-    return stripe.webhooks.constructEvent(
+    return getStripe().webhooks.constructEvent(
       rawBody,
       signature,
       process.env.STRIPE_WEBHOOK_SECRET ?? '',

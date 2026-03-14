@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { get } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import {
   Card,
   CardContent,
@@ -143,6 +144,7 @@ function DimensionBarChart({
 }: {
   dimensions: Record<string, { average: number; count: number }>
 }) {
+  const { t } = useI18n()
   const data = Object.entries(dimensions).map(([key, val], i) => ({
     dimension: DIMENSION_LABELS[key] ?? key,
     average: val.average,
@@ -155,11 +157,11 @@ function DimensionBarChart({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <BarChart3 className="size-4" />
-            Scores by Dimension
+            {t('analytics.scoresByDimension')}
           </CardTitle>
         </CardHeader>
         <CardContent className="py-8 text-center">
-          <p className="text-muted-foreground">No dimension data available yet.</p>
+          <p className="text-muted-foreground">{t('analytics.noDimension')}</p>
         </CardContent>
       </Card>
     )
@@ -170,9 +172,9 @@ function DimensionBarChart({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <BarChart3 className="size-4" />
-          Org-wide Scores by Dimension
+          {t('analytics.orgScores')}
         </CardTitle>
-        <CardDescription>Average ratings across all closed cycles</CardDescription>
+        <CardDescription>{t('analytics.orgScoresDesc')}</CardDescription>
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={300}>
@@ -205,17 +207,19 @@ function CompletionPieChart({
 }: {
   cycles: OrgAnalyticsResponse['cycles']
 }) {
+  const { t } = useI18n()
+
   if (cycles.length === 0) {
     return (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <PieChartIcon className="size-4" />
-            Completion Rate
+            {t('analytics.completionRate')}
           </CardTitle>
         </CardHeader>
         <CardContent className="py-8 text-center">
-          <p className="text-muted-foreground">No cycle data available yet.</p>
+          <p className="text-muted-foreground">{t('analytics.noDimension')}</p>
         </CardContent>
       </Card>
     )
@@ -227,8 +231,8 @@ function CompletionPieChart({
     totalRequests > 0 ? Math.round((totalCompleted / totalRequests) * 100) : 0
 
   const pieData = [
-    { name: 'Completed', value: totalCompleted },
-    { name: 'Incomplete', value: totalRequests - totalCompleted },
+    { name: t('analytics.completed'), value: totalCompleted },
+    { name: t('analytics.incomplete'), value: totalRequests - totalCompleted },
   ]
 
   return (
@@ -236,10 +240,13 @@ function CompletionPieChart({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <PieChartIcon className="size-4" />
-          Overall Completion Rate
+          {t('analytics.completionRate')}
         </CardTitle>
         <CardDescription>
-          {totalCompleted} of {totalRequests} requests completed ({overallRate}%)
+          {t('analytics.completionOf')
+            .replace('{completed}', String(totalCompleted))
+            .replace('{total}', String(totalRequests))
+            .replace('{rate}', String(overallRate))}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -275,6 +282,8 @@ function ResponseTrendChart({
 }: {
   cycles: OrgAnalyticsResponse['cycles']
 }) {
+  const { t } = useI18n()
+
   if (cycles.length < 2) return null
 
   const data = cycles.map((c) => ({
@@ -288,10 +297,10 @@ function ResponseTrendChart({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <TrendingUp className="size-4" />
-          Response Rate Trends
+          {t('analytics.trendTitle')}
         </CardTitle>
         <CardDescription>
-          Completion rates across {cycles.length} closed cycles
+          {t('analytics.trendDesc').replace('{count}', String(cycles.length))}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -307,14 +316,14 @@ function ResponseTrendChart({
             <Tooltip
               formatter={(value, name) => [
                 name === 'completionRate' ? `${value}%` : value,
-                name === 'completionRate' ? 'Completion Rate' : 'Responses',
+                name === 'completionRate' ? t('analytics.trendRate') : t('analytics.responses'),
               ]}
             />
             <Legend />
             <Line
               type="monotone"
               dataKey="completionRate"
-              name="Completion Rate"
+              name={t('analytics.trendRate')}
               stroke="hsl(220, 70%, 55%)"
               strokeWidth={2}
               dot={{ r: 4 }}
@@ -322,7 +331,7 @@ function ResponseTrendChart({
             <Line
               type="monotone"
               dataKey="responses"
-              name="Responses"
+              name={t('analytics.responses')}
               stroke="hsl(160, 60%, 45%)"
               strokeWidth={2}
               dot={{ r: 4 }}
@@ -335,6 +344,8 @@ function ResponseTrendChart({
 }
 
 export default function AnalyticsPage() {
+  const { t } = useI18n()
+
   const {
     data: profile,
     isLoading: profileLoading,
@@ -371,11 +382,11 @@ export default function AnalyticsPage() {
   if (!profileLoading && !isAuthorized) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Analytics</h1>
+        <h1 className="text-2xl font-bold">{t('analytics.title')}</h1>
         <Card>
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground">
-              You don&apos;t have access to org analytics. Contact your admin for access.
+              {t('analytics.noAccess')}
             </p>
           </CardContent>
         </Card>
@@ -397,7 +408,7 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Analytics</h1>
+      <h1 className="text-2xl font-bold">{t('analytics.title')}</h1>
 
       {/* Summary stat cards */}
       {isLoading ? (
@@ -410,27 +421,27 @@ export default function AnalyticsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            title="Total Cycles"
+            title={t('analytics.totalCycles')}
             value={totalCycles}
             icon={Activity}
-            description={`${analytics?.cycles.length ?? 0} closed`}
+            description={t('analytics.closed').replace('{count}', String(analytics?.cycles.length ?? 0))}
           />
           <StatCard
-            title="Total Responses"
+            title={t('analytics.totalResponses')}
             value={totalResponses}
             icon={CheckCircle2}
           />
           <StatCard
-            title="Avg Completion Rate"
+            title={t('analytics.avgCompletion')}
             value={`${avgCompletionRate}%`}
             icon={TrendingUp}
-            description="Across closed cycles"
+            description={t('analytics.acrossClosed')}
           />
           <StatCard
-            title="Active Cycles"
+            title={t('analytics.activeCycles')}
             value={activeCycles}
             icon={Users}
-            description="Currently running"
+            description={t('analytics.currentlyRunning')}
           />
         </div>
       )}
@@ -441,8 +452,8 @@ export default function AnalyticsPage() {
           <CardContent className="py-8 text-center">
             <p className="text-muted-foreground">
               {analyticsError.message.includes('MIN_RESPONSES_NOT_MET')
-                ? 'Not enough responses yet (minimum 3 required)'
-                : 'Unable to load analytics data.'}
+                ? t('analytics.minResponses')
+                : t('analytics.noDimension')}
             </p>
           </CardContent>
         </Card>

@@ -39,7 +39,10 @@ import { BillingService } from './modules/billing.service'
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    AuthModule.forRoot({ auth }),
+    AuthModule.forRoot({
+      auth,
+      disableTrustedOriginsCors: true,
+    }),
     EmailModule,
     QueueModule,
     OrganizationsModule,
@@ -68,6 +71,7 @@ import { BillingService } from './modules/billing.service'
     AppService,
     EmailService,
     QueueService,
+    BillingService,
     OrganizationsService,
     UsersService,
     CyclesService,
@@ -76,7 +80,6 @@ import { BillingService } from './modules/billing.service'
     TemplatesService,
     AnalyticsService,
     CompareService,
-    BillingService,
   ],
 })
 export class AppModule {}

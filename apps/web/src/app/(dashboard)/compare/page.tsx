@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { get, post, del } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import {
   Card,
   CardContent,
@@ -209,6 +210,7 @@ function TrendLineChart({ data }: { data: CompareResponse }) {
 }
 
 export default function ComparePage() {
+  const { t } = useI18n()
   const [selectedCycleIds, setSelectedCycleIds] = useState<string[]>([])
   const [activeTab, setActiveTab] = useState('radar')
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
@@ -325,25 +327,25 @@ export default function ComparePage() {
       setActiveTab(snapshot.config.activeTab)
     }
     setSnapshotsOpen(false)
-    router.replace(`/dashboard/compare?snapshot=${snapshot.id}`)
+    router.replace(`/compare?snapshot=${snapshot.id}`)
   }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Compare Feedback</h1>
+        <h1 className="text-2xl font-bold">{t('compare.title')}</h1>
         <div className="flex items-center gap-2">
           {/* Saved Snapshots */}
           <Dialog open={snapshotsOpen} onOpenChange={setSnapshotsOpen}>
             <DialogTrigger render={<Button variant="outline" size="sm" />}>
               <BookmarkCheck className="mr-1.5 size-4" />
-              Saved Snapshots
+              {t('compare.savedSnapshots')}
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Saved Snapshots</DialogTitle>
+                <DialogTitle>{t('compare.savedSnapshots')}</DialogTitle>
                 <DialogDescription>
-                  Load a previously saved comparison view.
+                  {t('compare.savedDesc')}
                 </DialogDescription>
               </DialogHeader>
               <div className="max-h-64 space-y-2 overflow-y-auto">
@@ -354,7 +356,7 @@ export default function ComparePage() {
                   </div>
                 ) : !snapshots?.length ? (
                   <p className="py-4 text-center text-sm text-muted-foreground">
-                    No saved snapshots yet.
+                    {t('compare.noSnapshots')}
                   </p>
                 ) : (
                   snapshots.map((snap) => (
@@ -397,17 +399,17 @@ export default function ComparePage() {
               }
             >
               <Save className="mr-1.5 size-4" />
-              Save Snapshot
+              {t('compare.saveSnapshot')}
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Save Comparison Snapshot</DialogTitle>
+                <DialogTitle>{t('compare.saveSnapshot')}</DialogTitle>
                 <DialogDescription>
-                  Save the current cycle selection and chart view for quick access later.
+                  {t('compare.saveDesc')}
                 </DialogDescription>
               </DialogHeader>
               <Input
-                placeholder="Snapshot name"
+                placeholder={t('compare.snapshotName')}
                 value={snapshotName}
                 onChange={(e) => setSnapshotName(e.target.value)}
                 onKeyDown={(e) => {
@@ -416,13 +418,13 @@ export default function ComparePage() {
               />
               <DialogFooter>
                 <DialogClose render={<Button variant="outline" />}>
-                  Cancel
+                  {t('common.cancel')}
                 </DialogClose>
                 <Button
                   onClick={handleSaveSnapshot}
                   disabled={!snapshotName.trim() || saveMutation.isPending}
                 >
-                  {saveMutation.isPending ? 'Saving...' : 'Save'}
+                  {saveMutation.isPending ? t('common.saving') : t('common.save')}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -435,10 +437,10 @@ export default function ComparePage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <GitCompare className="size-4" />
-            Select Cycles to Compare
+            {t('compare.selectCycles')}
           </CardTitle>
           <CardDescription>
-            Choose 2–5 completed cycles to compare your scores across dimensions.
+            {t('compare.selectDesc')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -450,7 +452,7 @@ export default function ComparePage() {
             </div>
           ) : closedCycles.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No completed cycles available for comparison.
+              {t('compare.noCycles')}
             </p>
           ) : (
             <div className="space-y-3">
@@ -484,7 +486,7 @@ export default function ComparePage() {
 
               {selectedCycleIds.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Selected:</span>
+                  <span className="text-xs text-muted-foreground">{t('compare.selected')}:</span>
                   {selectedCycleIds.map((id) => {
                     const cycle = closedCycles.find((c) => c.id === id)
                     return (
@@ -502,7 +504,7 @@ export default function ComparePage() {
                   })}
                   {selectedCycleIds.length < 2 && (
                     <span className="text-xs text-muted-foreground">
-                      (select at least {2 - selectedCycleIds.length} more)
+                      ({t('compare.selectMore').replace('{n}', String(2 - selectedCycleIds.length))})
                     </span>
                   )}
                 </div>
@@ -518,7 +520,7 @@ export default function ComparePage() {
           <CardContent className="py-12 text-center">
             <GitCompare className="mx-auto mb-3 size-10 text-muted-foreground" />
             <p className="text-muted-foreground">
-              Select at least 2 completed cycles above to compare feedback scores.
+              {t('compare.selectAtLeast')}
             </p>
           </CardContent>
         </Card>
@@ -536,10 +538,10 @@ export default function ComparePage() {
           <CardContent className="py-8 text-center">
             <p className="text-muted-foreground">
               {(compareError as Error).message?.includes('MIN_RESPONSES_NOT_MET')
-                ? 'Not enough responses yet (minimum 3 required per cycle)'
+                ? t('compare.minResponses')
                 : (compareError as Error).message?.includes('PLAN_LIMIT_EXCEEDED')
-                  ? 'Comparison is not available on your current plan. Please upgrade to access this feature.'
-                  : 'Unable to load comparison data.'}
+                  ? t('compare.planError')
+                  : t('compare.loadError')}
             </p>
           </CardContent>
         </Card>
@@ -550,15 +552,15 @@ export default function ComparePage() {
               <TabsList>
                 <TabsTrigger value="radar">
                   <Radar className="mr-1 size-4" />
-                  Radar Overlay
+                  {t('compare.radar')}
                 </TabsTrigger>
                 <TabsTrigger value="bar">
                   <BarChart3 className="mr-1 size-4" />
-                  Grouped Bar
+                  {t('compare.bar')}
                 </TabsTrigger>
                 <TabsTrigger value="trend">
                   <TrendingUp className="mr-1 size-4" />
-                  Trend Line
+                  {t('compare.trend')}
                 </TabsTrigger>
               </TabsList>
 
@@ -579,7 +581,7 @@ export default function ComparePage() {
             {Object.keys(compareData.delta).length > 0 && (
               <div className="mt-6 border-t pt-4">
                 <h3 className="mb-3 text-sm font-semibold">
-                  Change (First → Last Cycle)
+                  {t('compare.change')}
                 </h3>
                 <div className="flex flex-wrap gap-3">
                   {Object.entries(compareData.delta).map(([dim, value]) => (

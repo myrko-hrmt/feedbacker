@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { get, post } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,15 +33,8 @@ interface Template {
   isGlobal: boolean
 }
 
-const CYCLE_TYPES = [
-  { value: '360', label: '360\u00b0' },
-  { value: 'peer', label: 'Peer' },
-  { value: 'manager', label: 'Manager' },
-  { value: 'self', label: 'Self' },
-  { value: 'upward', label: 'Upward' },
-] as const
-
 export default function NewCyclePage() {
+  const { t } = useI18n()
   const router = useRouter()
   const [name, setName] = useState('')
   const [type, setType] = useState<string>('')
@@ -49,6 +43,14 @@ export default function NewCyclePage() {
   const [templateId, setTemplateId] = useState<string>('')
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
+
+  const CYCLE_TYPES = [
+    { value: '360', label: t('cycles.type360') },
+    { value: 'peer', label: t('cycles.typePeer') },
+    { value: 'manager', label: t('cycles.typeManager') },
+    { value: 'self', label: t('cycles.typeSelf') },
+    { value: 'upward', label: t('cycles.typeUpward') },
+  ] as const
 
   const { data: templates } = useQuery({
     queryKey: ['templates'],
@@ -85,7 +87,7 @@ export default function NewCyclePage() {
       }
       const cycle = await post<{ id: string }>('/api/cycles', body)
       toast.success('Cycle created successfully')
-      router.push(`/dashboard/cycles/${cycle.id}`)
+      router.push(`/cycles/${cycle.id}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create cycle')
     } finally {
@@ -96,24 +98,24 @@ export default function NewCyclePage() {
   return (
     <div className="mx-auto max-w-lg space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">New Feedback Cycle</h1>
+        <h1 className="text-2xl font-bold">{t('cycles.newTitle')}</h1>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Cycle Details</CardTitle>
+          <CardTitle>{t('cycles.detailsTitle')}</CardTitle>
           <CardDescription>
-            Configure your feedback cycle. It will be created in draft status.
+            {t('cycles.detailsDesc')}
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="name">Name</Label>
+              <Label htmlFor="name">{t('common.name')}</Label>
               <Input
                 id="name"
                 type="text"
-                placeholder="Q1 2026 Performance Review"
+                placeholder={t('cycles.namePlaceholder')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -123,7 +125,7 @@ export default function NewCyclePage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label>Type</Label>
+              <Label>{t('common.type')}</Label>
               <Select
                 value={type}
                 onValueChange={(val) => {
@@ -131,7 +133,7 @@ export default function NewCyclePage() {
                 }}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select cycle type" />
+                  <SelectValue placeholder={t('cycles.selectType')} />
                 </SelectTrigger>
                 <SelectContent>
                   {CYCLE_TYPES.map((ct) => (
@@ -148,7 +150,7 @@ export default function NewCyclePage() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="startsAt">Start Date</Label>
+                <Label htmlFor="startsAt">{t('cycles.startDate')}</Label>
                 <Input
                   id="startsAt"
                   type="date"
@@ -160,7 +162,7 @@ export default function NewCyclePage() {
                 )}
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="endsAt">End Date</Label>
+                <Label htmlFor="endsAt">{t('cycles.endDate')}</Label>
                 <Input
                   id="endsAt"
                   type="date"
@@ -174,13 +176,13 @@ export default function NewCyclePage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label>Template (optional)</Label>
+              <Label>{t('cycles.template')}</Label>
               <Select
                 value={templateId}
                 onValueChange={(val) => setTemplateId(val ?? '')}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select a template" />
+                  <SelectValue placeholder={t('cycles.selectTemplate')} />
                 </SelectTrigger>
                 <SelectContent>
                   {templates?.map((tpl) => (
@@ -194,11 +196,11 @@ export default function NewCyclePage() {
             </div>
           </CardContent>
           <CardFooter className="flex justify-between">
-            <Button type="button" variant="outline" render={<Link href="/dashboard/cycles" />}>
-              Cancel
+            <Button type="button" variant="outline" render={<Link href="/cycles" />}>
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={loading}>
-              {loading ? 'Creating...' : 'Create Cycle'}
+              {loading ? t('common.creating') : t('cycles.new')}
             </Button>
           </CardFooter>
         </form>

@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { get, patch } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import {
   Card,
   CardContent,
@@ -62,6 +63,7 @@ function RoleSelect({
   currentRole: string
   isAdmin: boolean
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationFn: (role: string) =>
@@ -92,9 +94,9 @@ function RoleSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="admin">Admin</SelectItem>
-        <SelectItem value="manager">Manager</SelectItem>
-        <SelectItem value="member">Member</SelectItem>
+        <SelectItem value="admin">{t('users.roleAdmin')}</SelectItem>
+        <SelectItem value="manager">{t('users.roleManager')}</SelectItem>
+        <SelectItem value="member">{t('users.roleMember')}</SelectItem>
       </SelectContent>
     </Select>
   )
@@ -111,6 +113,7 @@ function ManagerSelect({
   isAdmin: boolean
   users: UserProfile[]
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationFn: (managerId: string | null) =>
@@ -148,7 +151,7 @@ function ManagerSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="__none__">No manager</SelectItem>
+        <SelectItem value="__none__">{t('common.noManager')}</SelectItem>
         {managerOptions.map((u) => (
           <SelectItem key={u.id} value={u.id}>
             {u.name ?? u.email}
@@ -160,6 +163,8 @@ function ManagerSelect({
 }
 
 export default function UsersPage() {
+  const { t } = useI18n()
+
   const { data: profile, isLoading: profileLoading } = useQuery({
     queryKey: ['users', 'me'],
     queryFn: () => get<UserProfile>('/api/users/me'),
@@ -177,11 +182,11 @@ export default function UsersPage() {
   if (!profileLoading && !isAuthorized) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Users</h1>
+        <h1 className="text-2xl font-bold">{t('users.title')}</h1>
         <Card>
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground">
-              You don&apos;t have access to user management. Contact your admin for access.
+              {t('users.noAccess')}
             </p>
           </CardContent>
         </Card>
@@ -194,10 +199,10 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Users</h1>
+        <h1 className="text-2xl font-bold">{t('users.title')}</h1>
         {users && (
           <Badge variant="secondary">
-            {users.length} user{users.length !== 1 ? 's' : ''}
+            {t('users.count').replace('{count}', String(users.length))}
           </Badge>
         )}
       </div>
@@ -206,12 +211,12 @@ export default function UsersPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Users className="size-4" />
-            Team Members
+            {t('users.teamMembers')}
           </CardTitle>
           <CardDescription>
             {isAdmin
-              ? 'Manage user roles and manager assignments'
-              : 'View your direct reports'}
+              ? t('users.manageDesc')
+              : t('users.viewReports')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -219,18 +224,18 @@ export default function UsersPage() {
             <TableSkeleton />
           ) : !users || users.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-muted-foreground">No users found.</p>
+              <p className="text-muted-foreground">{t('users.noUsers')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left">
-                    <th className="pb-3 pr-4 font-medium">Name</th>
-                    <th className="pb-3 pr-4 font-medium">Email</th>
-                    <th className="pb-3 pr-4 font-medium">Role</th>
-                    <th className="pb-3 pr-4 font-medium">Manager</th>
-                    <th className="pb-3 font-medium">Frequency</th>
+                    <th className="pb-3 pr-4 font-medium">{t('common.name')}</th>
+                    <th className="pb-3 pr-4 font-medium">{t('common.email')}</th>
+                    <th className="pb-3 pr-4 font-medium">{t('common.role')}</th>
+                    <th className="pb-3 pr-4 font-medium">{t('users.roleManager')}</th>
+                    <th className="pb-3 font-medium">{t('users.frequency')}</th>
                   </tr>
                 </thead>
                 <tbody>

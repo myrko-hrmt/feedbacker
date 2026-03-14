@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { get, post } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -63,11 +64,12 @@ function RatingInput({ value, onChange, max = 5 }: { value: number | undefined; 
 }
 
 function ScaleInput({ value, onChange }: { value: number | undefined; onChange: (v: number) => void }) {
+  const { t } = useI18n()
   return (
     <div>
       <div className="flex justify-between text-xs text-muted-foreground mb-1">
-        <span>Not at all likely</span>
-        <span>Extremely likely</span>
+        <span>{t('respond.notLikely')}</span>
+        <span>{t('respond.extremelyLikely')}</span>
       </div>
       <div className="flex gap-1">
         {Array.from({ length: 11 }, (_, i) => i).map((n) => (
@@ -90,6 +92,7 @@ function ScaleInput({ value, onChange }: { value: number | undefined; onChange: 
 }
 
 function QuestionField({ question, answer, onUpdate }: { question: Question; answer: Answer; onUpdate: (a: Answer) => void }) {
+  const { t } = useI18n()
   const options = (question.options ?? []) as string[]
 
   return (
@@ -113,7 +116,7 @@ function QuestionField({ question, answer, onUpdate }: { question: Question; ans
         <Textarea
           value={answer.textAnswer ?? ''}
           onChange={(e) => onUpdate({ ...answer, textAnswer: e.target.value })}
-          placeholder="Type your response..."
+          placeholder={t('respond.typePlaceholder')}
           rows={4}
         />
       )}
@@ -172,22 +175,23 @@ function QuestionField({ question, answer, onUpdate }: { question: Question; ans
 }
 
 function ErrorState({ status, message }: { status: number; message: string }) {
+  const { t } = useI18n()
   const titles: Record<number, string> = {
-    404: 'Invalid Link',
-    409: 'Already Submitted',
-    410: 'Request Expired',
+    404: t('respond.invalidLink'),
+    409: t('respond.submitted'),
+    410: t('respond.expired'),
   }
   const descriptions: Record<number, string> = {
-    404: 'This feedback link is not valid. Please check the link and try again.',
-    409: 'You have already submitted feedback for this request. Thank you!',
-    410: 'This feedback request has expired and is no longer accepting responses.',
+    404: t('respond.invalidLinkDesc'),
+    409: t('respond.submittedDesc'),
+    410: t('respond.expiredDesc'),
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
       <Card className="w-full max-w-lg text-center">
         <CardHeader>
-          <CardTitle>{titles[status] ?? 'Error'}</CardTitle>
+          <CardTitle>{titles[status] ?? t('respond.error')}</CardTitle>
           <CardDescription>{descriptions[status] ?? message}</CardDescription>
         </CardHeader>
       </Card>
@@ -196,13 +200,14 @@ function ErrorState({ status, message }: { status: number; message: string }) {
 }
 
 function SuccessState() {
+  const { t } = useI18n()
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
       <Card className="w-full max-w-lg text-center">
         <CardHeader>
-          <CardTitle className="text-2xl">Thank You!</CardTitle>
+          <CardTitle className="text-2xl">{t('respond.thankYou')}</CardTitle>
           <CardDescription className="text-base">
-            Your feedback has been submitted successfully. You can close this page.
+            {t('respond.thankYouDesc')}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -211,6 +216,7 @@ function SuccessState() {
 }
 
 function LoadingSkeleton() {
+  const { t } = useI18n()
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
       <div className="w-full max-w-2xl space-y-4">
@@ -237,6 +243,7 @@ function parseErrorStatus(error: Error): number {
 }
 
 export default function RespondPage() {
+  const { t } = useI18n()
   const { token } = useParams<{ token: string }>()
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [submitted, setSubmitted] = useState(false)
@@ -302,7 +309,7 @@ export default function RespondPage() {
 
     if (missing.size > 0) {
       setValidationErrors(missing)
-      toast.error('Please answer all required questions')
+      toast.error(t('respond.answerRequired'))
       return
     }
 
@@ -318,16 +325,16 @@ export default function RespondPage() {
       <div className="mx-auto max-w-2xl space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-2xl">Feedback for {formData.revieweeName}</CardTitle>
+            <CardTitle className="text-2xl">{t('respond.feedbackFor').replace('{name}', formData.revieweeName)}</CardTitle>
             <CardDescription>
               {formData.cycleName}
               {formData.isAnonymous && (
-                <span className="ml-2 text-xs font-medium text-muted-foreground">(Anonymous)</span>
+                <span className="ml-2 text-xs font-medium text-muted-foreground">{t('respond.anonymous')}</span>
               )}
             </CardDescription>
             {formData.dueAt && (
               <p className="text-sm text-muted-foreground">
-                Due by {new Date(formData.dueAt).toLocaleDateString()}
+                {t('respond.dueBy').replace('{date}', new Date(formData.dueAt).toLocaleDateString())}
               </p>
             )}
           </CardHeader>
@@ -356,7 +363,7 @@ export default function RespondPage() {
             disabled={submitMutation.isPending}
             size="lg"
           >
-            {submitMutation.isPending ? 'Submitting...' : 'Submit Feedback'}
+            {submitMutation.isPending ? t('common.submitting') : t('respond.submit')}
           </Button>
         </div>
       </div>

@@ -22,7 +22,13 @@ export class UsersController {
   async getMe(@BetterAuth.Session() session: BetterAuth.UserSession) {
     const orgId = session.session.activeOrganizationId
     if (!orgId) {
-      throw new NotFoundException()
+      return {
+        id: session.user.id,
+        name: session.user.name,
+        email: session.user.email,
+        role: 'member',
+        needsOrganization: true,
+      }
     }
     return this.usersService.getMe(session.user.id, orgId)
   }

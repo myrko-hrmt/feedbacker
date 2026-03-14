@@ -6,7 +6,7 @@ import {
   feedbackRequests,
   feedbackCycles,
   userProfiles,
-  usersSync,
+  user as userTable,
 } from '../db/schema'
 import { EmailService } from './email.service'
 
@@ -66,8 +66,8 @@ function parseRedisUrl(url: string): { host: string; port: number; password?: st
 @Injectable()
 export class QueueService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(QueueService.name)
-  private emailQueue!: Queue<EmailJob>
-  private emailWorker!: Worker<EmailJob>
+  private emailQueue: Queue<EmailJob> | null = null
+  private emailWorker: Worker<EmailJob> | null = null
   private connection: { host: string; port: number; password?: string }
 
   constructor(private readonly emailService: EmailService) {
@@ -77,6 +77,23 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit(): Promise<void> {
+    if (!process.env.REDIS_URL) {
+      this.logger.warn('REDIS_URL not set — queue service disabled')
+      return
+    }
+
+    const reachable = await new Promise<boolean>((resolve) => {
+      const net = require('net') as typeof import('net')
+      const sock = net.connect(this.connection.port, this.connection.host)
+      sock.once('connect', () => { sock.destroy(); resolve(true) })
+      sock.once('error', () => { sock.destroy(); resolve(false) })
+      sock.setTimeout(2000, () => { sock.destroy(); resolve(false) })
+    })
+    if (!reachable) {
+      this.logger.warn('Redis unavailable — queue service disabled')
+      return
+    }
+
     this.emailQueue = new Queue<EmailJob>(QUEUE_NAME, {
       connection: this.connection,
     })
@@ -93,7 +110,6 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(`Email job ${job?.id} failed: ${err.message}`)
     })
 
-    // Set up repeatable jobs (daily at 8:00 AM UTC)
     await this.emailQueue.upsertJobScheduler(
       'check-reminders',
       { pattern: '0 8 * * *' },
@@ -160,7 +176,19 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
    * Queue one feedback-request email per reviewer in the cycle.
    * Called from CyclesService.activate().
    */
+  private get enabled(): boolean {
+    return this.emailQueue !== null
+  }
+
+  private get queue(): Queue<EmailJob> {
+    return this.emailQueue!
+  }
+
   async queueCycleActivationEmails(cycleId: string): Promise<void> {
+    if (!this.enabled) {
+      this.logger.warn('Queue disabled — skipping cycle activation emails')
+      return
+    }
     const requests = await db
       .select({
         token: feedbackRequests.token,
@@ -176,19 +204,19 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
 
       // Get reviewer email
       const [reviewer] = await db
-        .select({ email: usersSync.email })
-        .from(usersSync)
-        .where(eq(usersSync.id, req.reviewerId))
+        .select({ email: userTable.email })
+        .from(userTable)
+        .where(eq(userTable.id, req.reviewerId))
 
       // Get reviewee name
       const [reviewee] = await db
-        .select({ name: usersSync.name })
-        .from(usersSync)
-        .where(eq(usersSync.id, req.revieweeId))
+        .select({ name: userTable.name })
+        .from(userTable)
+        .where(eq(userTable.id, req.revieweeId))
 
       if (!reviewer?.email) continue
 
-      await this.emailQueue.add('feedback-request', {
+      await this.queue.add('feedback-request', {
         type: 'feedback-request',
         to: reviewer.email,
         token: req.token,
@@ -205,6 +233,10 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
    * Called from CyclesService.close().
    */
   async queueCycleCloseEmails(cycleId: string): Promise<void> {
+    if (!this.enabled) {
+      this.logger.warn('Queue disabled — skipping cycle close emails')
+      return
+    }
     // Get cycle info
     const [cycle] = await db
       .select({
@@ -221,12 +253,12 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
     // Email cycle creator
     if (cycle.createdBy) {
       const [creator] = await db
-        .select({ email: usersSync.email })
-        .from(usersSync)
-        .where(eq(usersSync.id, cycle.createdBy))
+        .select({ email: userTable.email })
+        .from(userTable)
+        .where(eq(userTable.id, cycle.createdBy))
 
       if (creator?.email) {
-        await this.emailQueue.add('cycle-complete', {
+        await this.queue.add('cycle-complete', {
           type: 'cycle-complete',
           to: creator.email,
           cycleName: cycle.name,
@@ -245,12 +277,12 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
 
     for (const revieweeId of revieweeIds) {
       const [user] = await db
-        .select({ email: usersSync.email })
-        .from(usersSync)
-        .where(eq(usersSync.id, revieweeId))
+        .select({ email: userTable.email })
+        .from(userTable)
+        .where(eq(userTable.id, revieweeId))
 
       if (user?.email && !emailsQueued.has(user.email)) {
-        await this.emailQueue.add('cycle-complete', {
+        await this.queue.add('cycle-complete', {
           type: 'cycle-complete',
           to: user.email,
           cycleName: cycle.name,
@@ -311,13 +343,13 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
 
       // Get reviewer email
       const [reviewer] = await db
-        .select({ email: usersSync.email })
-        .from(usersSync)
-        .where(eq(usersSync.id, req.reviewerId))
+        .select({ email: userTable.email })
+        .from(userTable)
+        .where(eq(userTable.id, req.reviewerId))
 
       if (!reviewer?.email) continue
 
-      await this.emailQueue.add('reminder', {
+      await this.queue.add('reminder', {
         type: 'reminder',
         to: reviewer.email,
         token: req.token,
@@ -359,13 +391,13 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
       if (!profile.nextFeedbackDueAt) continue
 
       const [user] = await db
-        .select({ email: usersSync.email })
-        .from(usersSync)
-        .where(eq(usersSync.id, profile.id))
+        .select({ email: userTable.email })
+        .from(userTable)
+        .where(eq(userTable.id, profile.id))
 
       if (!user?.email) continue
 
-      await this.emailQueue.add('overdue-nudge', {
+      await this.queue.add('overdue-nudge', {
         type: 'overdue-nudge',
         to: user.email,
         frequency: profile.feedbackFrequency ?? 'monthly',

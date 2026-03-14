@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { get, patch, post } from '@/lib/api-client'
+import { get, patch, post, del } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import {
   Card,
   CardContent,
@@ -15,7 +16,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Settings, CreditCard, Building2 } from 'lucide-react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Settings, CreditCard, Building2, Link2, Copy, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 interface Organization {
@@ -40,18 +48,21 @@ interface UserProfile {
   role: string
 }
 
+interface InviteLink {
+  id: string
+  token: string
+  inviteLink: string
+  role: string
+  expiresAt: string
+  maxUses: number | null
+  useCount: number
+}
+
 const PLAN_LIMITS: Record<string, { users: number | null; cycles: number | null }> = {
   free: { users: 5, cycles: 1 },
   starter: { users: 25, cycles: 3 },
   pro: { users: null, cycles: null },
   enterprise: { users: null, cycles: null },
-}
-
-const PLAN_LABELS: Record<string, string> = {
-  free: 'Free',
-  starter: 'Starter ($29/mo)',
-  pro: 'Growth ($79/mo)',
-  enterprise: 'Enterprise',
 }
 
 function SettingsSkeleton() {
@@ -87,6 +98,7 @@ function OrgSettingsSection({
   org: Organization
   isAdmin: boolean
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [name, setName] = useState(org.name)
 
@@ -121,28 +133,28 @@ function OrgSettingsSection({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Building2 className="size-4" />
-          Organization Settings
+          {t('settings.orgSettings')}
         </CardTitle>
         <CardDescription>
-          Manage your organization details
+          {t('settings.orgDesc')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="org-name">Organization Name</Label>
+          <Label htmlFor="org-name">{t('settings.orgName')}</Label>
           {isAdmin ? (
             <div className="flex gap-2">
               <Input
                 id="org-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Organization name"
+                placeholder={t('settings.orgName')}
               />
               <Button
                 onClick={handleSave}
                 disabled={mutation.isPending || name.trim() === org.name}
               >
-                {mutation.isPending ? 'Saving...' : 'Save'}
+                {mutation.isPending ? t('common.saving') : t('common.save')}
               </Button>
             </div>
           ) : (
@@ -161,7 +173,15 @@ function BillingSection({
   subscription: SubscriptionResponse
   isAdmin: boolean
 }) {
+  const { t } = useI18n()
   const limits = PLAN_LIMITS[subscription.plan] ?? PLAN_LIMITS.free
+
+  const PLAN_LABELS: Record<string, string> = {
+    free: t('settings.planFree'),
+    starter: t('settings.planStarter'),
+    pro: t('settings.planGrowth'),
+    enterprise: t('settings.planEnterprise'),
+  }
 
   const upgradeMutation = useMutation({
     mutationFn: (priceId: string) =>
@@ -181,17 +201,17 @@ function BillingSection({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <CreditCard className="size-4" />
-          Billing & Plan
+          {t('settings.billing')}
         </CardTitle>
         <CardDescription>
-          Manage your subscription and view usage
+          {t('settings.billingDesc')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Current Plan */}
         <div className="flex items-center gap-3">
           <div>
-            <p className="text-sm font-medium">Current Plan</p>
+            <p className="text-sm font-medium">{t('settings.currentPlan')}</p>
             <div className="mt-1 flex items-center gap-2">
               <span className="text-lg font-semibold">
                 {PLAN_LABELS[subscription.plan] ?? subscription.plan}
@@ -208,12 +228,12 @@ function BillingSection({
         {/* Usage */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="rounded-lg border p-4">
-            <p className="text-sm text-muted-foreground">Users</p>
+            <p className="text-sm text-muted-foreground">{t('settings.users')}</p>
             <p className="mt-1 text-2xl font-bold">
               {subscription.usage.userCount}
               <span className="text-sm font-normal text-muted-foreground">
                 {' / '}
-                {limits.users === null ? 'unlimited' : limits.users}
+                {limits.users === null ? t('common.unlimited').toLowerCase() : limits.users}
               </span>
             </p>
             {limits.users !== null && (
@@ -228,12 +248,12 @@ function BillingSection({
             )}
           </div>
           <div className="rounded-lg border p-4">
-            <p className="text-sm text-muted-foreground">Active Cycles</p>
+            <p className="text-sm text-muted-foreground">{t('settings.activeCycles')}</p>
             <p className="mt-1 text-2xl font-bold">
               {subscription.usage.activeCycleCount}
               <span className="text-sm font-normal text-muted-foreground">
                 {' / '}
-                {limits.cycles === null ? 'unlimited' : limits.cycles}
+                {limits.cycles === null ? t('common.unlimited').toLowerCase() : limits.cycles}
               </span>
             </p>
             {limits.cycles !== null && (
@@ -255,7 +275,7 @@ function BillingSection({
             onClick={() => upgradeMutation.mutate('price_starter')}
             disabled={upgradeMutation.isPending}
           >
-            {upgradeMutation.isPending ? 'Redirecting...' : 'Upgrade Plan'}
+            {upgradeMutation.isPending ? t('settings.redirecting') : t('settings.upgradePlan')}
           </Button>
         )}
         {isAdmin && subscription.plan === 'starter' && (
@@ -263,7 +283,7 @@ function BillingSection({
             onClick={() => upgradeMutation.mutate('price_pro')}
             disabled={upgradeMutation.isPending}
           >
-            {upgradeMutation.isPending ? 'Redirecting...' : 'Upgrade to Growth'}
+            {upgradeMutation.isPending ? t('settings.redirecting') : t('settings.upgradeGrowth')}
           </Button>
         )}
       </CardContent>
@@ -271,7 +291,162 @@ function BillingSection({
   )
 }
 
+function InviteLinksSection() {
+  const { t } = useI18n()
+  const queryClient = useQueryClient()
+  const [role, setRole] = useState<'member' | 'manager'>('member')
+  const [maxUses, setMaxUses] = useState('')
+  const [expiresInDays, setExpiresInDays] = useState('7')
+
+  const { data: invites, isLoading } = useQuery({
+    queryKey: ['invite-links'],
+    queryFn: () => get<InviteLink[]>('/api/organizations/invite-link'),
+  })
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      post<InviteLink>('/api/organizations/invite-link', {
+        role,
+        maxUses: maxUses ? parseInt(maxUses, 10) : null,
+        expiresInDays: parseInt(expiresInDays, 10),
+      }),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['invite-links'] })
+      navigator.clipboard.writeText(data.inviteLink)
+      toast.success('Invite link created and copied to clipboard')
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to create invite link')
+    },
+  })
+
+  const revokeMutation = useMutation({
+    mutationFn: (id: string) => del(`/api/organizations/invite-link/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['invite-links'] })
+      toast.success('Invite link revoked')
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to revoke invite link')
+    },
+  })
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Link2 className="size-4" />
+          {t('settings.inviteLinks')}
+        </CardTitle>
+        <CardDescription>
+          {t('settings.inviteDesc')}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Create new invite */}
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label>{t('common.role')}</Label>
+            <Select value={role} onValueChange={(v) => setRole(v as 'member' | 'manager')}>
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="member">{t('users.roleMember')}</SelectItem>
+                <SelectItem value="manager">{t('users.roleManager')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>{t('settings.maxUses')}</Label>
+            <Input
+              className="w-24"
+              type="number"
+              min="1"
+              placeholder={t('settings.noLimit')}
+              value={maxUses}
+              onChange={(e) => setMaxUses(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label>{t('settings.expiresIn')}</Label>
+            <Input
+              className="w-24"
+              type="number"
+              min="1"
+              value={expiresInDays}
+              onChange={(e) => setExpiresInDays(e.target.value)}
+            />
+          </div>
+          <Button
+            onClick={() => createMutation.mutate()}
+            disabled={createMutation.isPending}
+          >
+            {createMutation.isPending ? t('common.creating') : t('settings.createLink')}
+          </Button>
+        </div>
+
+        {/* Existing invites */}
+        {isLoading ? (
+          <Skeleton className="h-20 w-full" />
+        ) : invites && invites.length > 0 ? (
+          <div className="space-y-3">
+            {invites.map((invite) => (
+              <div
+                key={invite.id}
+                className="flex items-center justify-between rounded-lg border p-3"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary">{invite.role}</Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {invite.useCount} used
+                      {invite.maxUses !== null && ` / ${invite.maxUses} max`}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Expires {new Date(invite.expiresAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <p className="truncate font-mono text-xs text-muted-foreground">
+                    {invite.inviteLink}
+                  </p>
+                </div>
+                <div className="ml-3 flex shrink-0 gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => {
+                      navigator.clipboard.writeText(invite.inviteLink)
+                      toast.success('Copied to clipboard')
+                    }}
+                  >
+                    <Copy className="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => revokeMutation.mutate(invite.id)}
+                    disabled={revokeMutation.isPending}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {t('settings.noLinks')}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function SettingsPage() {
+  const { t } = useI18n()
+
   const { data: profile, isLoading: profileLoading } = useQuery({
     queryKey: ['users', 'me'],
     queryFn: () => get<UserProfile>('/api/users/me'),
@@ -295,7 +470,7 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold flex items-center gap-2">
         <Settings className="size-6" />
-        Settings
+        {t('settings.title')}
       </h1>
 
       {isLoading ? (
@@ -303,6 +478,7 @@ export default function SettingsPage() {
       ) : (
         <>
           {org && <OrgSettingsSection org={org} isAdmin={isAdmin} />}
+          {isAdmin && <InviteLinksSection />}
           {subscription && (
             <BillingSection subscription={subscription} isAdmin={isAdmin} />
           )}

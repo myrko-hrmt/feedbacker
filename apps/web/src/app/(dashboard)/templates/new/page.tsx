@@ -1,0 +1,355 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { post } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Plus, Trash2, ArrowLeft } from 'lucide-react'
+
+interface QuestionForm {
+  key: string
+  text: string
+  type: 'rating' | 'text' | 'single_choice' | 'multi_choice' | 'scale'
+  dimension: string
+  isRequired: boolean
+  options: string[]
+}
+
+let keyCounter = 0
+function nextKey() {
+  return `new-${++keyCounter}`
+}
+
+function newQuestionForm(): QuestionForm {
+  return {
+    key: nextKey(),
+    text: '',
+    type: 'rating',
+    dimension: 'communication',
+    isRequired: true,
+    options: [],
+  }
+}
+
+export default function NewTemplatePage() {
+  const { t } = useI18n()
+  const router = useRouter()
+  const [name, setName] = useState('')
+  const [category, setCategory] = useState('custom')
+  const [questionForms, setQuestionForms] = useState<QuestionForm[]>([
+    newQuestionForm(),
+  ])
+
+  const CATEGORIES = [
+    { value: 'performance', label: t('templates.catPerformance') },
+    { value: 'leadership', label: t('templates.catLeadership') },
+    { value: 'peer', label: t('templates.catPeer') },
+    { value: 'onboarding', label: t('templates.catOnboarding') },
+    { value: 'custom', label: t('templates.catCustom') },
+  ] as const
+
+  const QUESTION_TYPES = [
+    { value: 'rating', label: t('templates.typeRating') },
+    { value: 'text', label: t('templates.typeText') },
+    { value: 'single_choice', label: t('templates.typeSingleChoice') },
+    { value: 'multi_choice', label: t('templates.typeMultiChoice') },
+    { value: 'scale', label: t('templates.typeScale') },
+  ] as const
+
+  const DIMENSIONS = [
+    { value: 'communication', label: t('templates.dimCommunication') },
+    { value: 'leadership', label: t('templates.dimLeadership') },
+    { value: 'technical', label: t('templates.dimTechnical') },
+    { value: 'teamwork', label: t('templates.dimTeamwork') },
+    { value: 'innovation', label: t('templates.dimInnovation') },
+    { value: 'accountability', label: t('templates.dimAccountability') },
+    { value: 'growth', label: t('templates.dimGrowth') },
+    { value: 'custom', label: t('templates.dimCustom') },
+  ] as const
+
+  const createMutation = useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      post<{ id: string }>('/api/templates', body),
+    onSuccess: (data) => {
+      toast.success('Template created')
+      router.push(`/templates/${data.id}`)
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : 'Failed to create template')
+    },
+  })
+
+  function updateQuestion(idx: number, patch: Partial<QuestionForm>) {
+    setQuestionForms((prev) =>
+      prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)),
+    )
+  }
+
+  function addQuestion() {
+    setQuestionForms((prev) => [...prev, newQuestionForm()])
+  }
+
+  function removeQuestion(idx: number) {
+    setQuestionForms((prev) => prev.filter((_, i) => i !== idx))
+  }
+
+  function addOption(idx: number) {
+    setQuestionForms((prev) =>
+      prev.map((q, i) =>
+        i === idx ? { ...q, options: [...q.options, ''] } : q,
+      ),
+    )
+  }
+
+  function updateOption(qIdx: number, oIdx: number, value: string) {
+    setQuestionForms((prev) =>
+      prev.map((q, i) =>
+        i === qIdx
+          ? { ...q, options: q.options.map((o, j) => (j === oIdx ? value : o)) }
+          : q,
+      ),
+    )
+  }
+
+  function removeOption(qIdx: number, oIdx: number) {
+    setQuestionForms((prev) =>
+      prev.map((q, i) =>
+        i === qIdx
+          ? { ...q, options: q.options.filter((_, j) => j !== oIdx) }
+          : q,
+      ),
+    )
+  }
+
+  function handleCreate() {
+    if (!name.trim()) {
+      toast.error('Template name is required')
+      return
+    }
+
+    for (let i = 0; i < questionForms.length; i++) {
+      const q = questionForms[i]
+      if (!q.text.trim()) {
+        toast.error(`Question ${i + 1} text is required`)
+        return
+      }
+      if (
+        (q.type === 'single_choice' || q.type === 'multi_choice') &&
+        q.options.filter((o) => o.trim()).length < 2
+      ) {
+        toast.error(`Question ${i + 1} needs at least 2 options`)
+        return
+      }
+    }
+
+    createMutation.mutate({
+      name: name.trim(),
+      category,
+      questions: questionForms.map((q, i) => ({
+        text: q.text.trim(),
+        type: q.type,
+        dimension: q.dimension,
+        order: i + 1,
+        isRequired: q.isRequired,
+        options:
+          q.type === 'single_choice' || q.type === 'multi_choice'
+            ? q.options.filter((o) => o.trim())
+            : null,
+      })),
+    })
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{t('templates.newTitle')}</h1>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('templates.detailsTitle')}</CardTitle>
+          <CardDescription>{t('templates.detailsDesc')}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="tpl-name">{t('common.name')}</Label>
+            <Input
+              id="tpl-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('templates.namePlaceholder')}
+              autoFocus
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label>{t('templates.selectCategory')}</Label>
+            <Select value={category} onValueChange={(val) => { if (val) setCategory(val) }}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder={t('templates.selectCategory')} />
+              </SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map((c) => (
+                  <SelectItem key={c.value} value={c.value}>
+                    {c.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">
+          {t('templates.questions')} ({questionForms.length})
+        </h2>
+        <Button variant="outline" size="sm" onClick={addQuestion}>
+          <Plus className="mr-1 size-4" />
+          {t('templates.addQuestion')}
+        </Button>
+      </div>
+
+      {questionForms.map((q, idx) => (
+        <Card key={q.key}>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-medium">
+                {t('templates.questionText')} {idx + 1}
+              </CardTitle>
+              {questionForms.length > 1 && (
+                <Button variant="ghost" size="sm" onClick={() => removeQuestion(idx)}>
+                  <Trash2 className="size-4 text-destructive" />
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label>{t('templates.questionText')}</Label>
+              <Input
+                value={q.text}
+                onChange={(e) => updateQuestion(idx, { text: e.target.value })}
+                placeholder={t('templates.questionPlaceholder')}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label>{t('common.type')}</Label>
+                <Select
+                  value={q.type}
+                  onValueChange={(val) => {
+                    if (val) updateQuestion(idx, { type: val as QuestionForm['type'] })
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {QUESTION_TYPES.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>
+                        {t.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>{t('templates.dimension')}</Label>
+                <Select
+                  value={q.dimension}
+                  onValueChange={(val) => {
+                    if (val) updateQuestion(idx, { dimension: val })
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DIMENSIONS.map((d) => (
+                      <SelectItem key={d.value} value={d.value}>
+                        {d.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={`required-${q.key}`}
+                checked={q.isRequired}
+                onCheckedChange={(checked) =>
+                  updateQuestion(idx, { isRequired: checked === true })
+                }
+              />
+              <Label htmlFor={`required-${q.key}`} className="text-sm">
+                {t('common.required')}
+              </Label>
+            </div>
+
+            {(q.type === 'single_choice' || q.type === 'multi_choice') && (
+              <div className="flex flex-col gap-2">
+                <Label>{t('common.options')}</Label>
+                {q.options.map((opt, oIdx) => (
+                  <div key={oIdx} className="flex items-center gap-2">
+                    <Input
+                      value={opt}
+                      onChange={(e) => updateOption(idx, oIdx, e.target.value)}
+                      placeholder={`Option ${oIdx + 1}`}
+                      className="flex-1"
+                    />
+                    <Button variant="ghost" size="sm" onClick={() => removeOption(idx, oIdx)}>
+                      <Trash2 className="size-3" />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-fit"
+                  onClick={() => addOption(idx)}
+                >
+                  <Plus className="mr-1 size-3" />
+                  {t('templates.addOption')}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ))}
+
+      <div className="flex justify-between">
+        <Button variant="outline" render={<Link href="/templates" />}>
+          <ArrowLeft className="mr-1 size-4" />
+          {t('common.back')}
+        </Button>
+        <Button onClick={handleCreate} disabled={createMutation.isPending}>
+          {createMutation.isPending ? t('common.creating') : t('templates.create')}
+        </Button>
+      </div>
+    </div>
+  )
+}

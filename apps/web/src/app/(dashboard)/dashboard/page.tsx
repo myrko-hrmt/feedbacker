@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { get, patch } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import {
   Card,
   CardContent,
@@ -141,6 +142,7 @@ function ChartSkeleton() {
 }
 
 function RadarScoreChart({ cycles }: { cycles: CycleAnalytics[] }) {
+  const { t } = useI18n()
   const latestCycle = cycles[cycles.length - 1]
   if (!latestCycle) return null
 
@@ -156,10 +158,10 @@ function RadarScoreChart({ cycles }: { cycles: CycleAnalytics[] }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Radar className="size-4" />
-          Feedback Scores
+          {t('dashboard.feedbackScores')}
         </CardTitle>
         <CardDescription>
-          Latest cycle: {latestCycle.cycleName}
+          {t('dashboard.latestCycle')}: {latestCycle.cycleName}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -169,7 +171,7 @@ function RadarScoreChart({ cycles }: { cycles: CycleAnalytics[] }) {
             <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 12 }} />
             <PolarRadiusAxis angle={90} domain={[0, 5]} tick={{ fontSize: 10 }} />
             <RechartsRadar
-              name="Score"
+              name={t('dashboard.score')}
               dataKey="score"
               stroke="hsl(220, 70%, 55%)"
               fill="hsl(220, 70%, 55%)"
@@ -183,6 +185,7 @@ function RadarScoreChart({ cycles }: { cycles: CycleAnalytics[] }) {
 }
 
 function TrendLineChart({ cycles }: { cycles: CycleAnalytics[] }) {
+  const { t } = useI18n()
   if (cycles.length < 2) return null
 
   const allDimensions = Object.keys(DIMENSION_LABELS)
@@ -207,10 +210,10 @@ function TrendLineChart({ cycles }: { cycles: CycleAnalytics[] }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <TrendingUp className="size-4" />
-          Score Trends
+          {t('dashboard.scoreTrends')}
         </CardTitle>
         <CardDescription>
-          Averages across {cycles.length} cycles
+          {t('dashboard.avgAcrossCycles').replace('{count}', String(cycles.length))}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -239,20 +242,21 @@ function TrendLineChart({ cycles }: { cycles: CycleAnalytics[] }) {
   )
 }
 
-const FREQUENCY_OPTIONS = [
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'biweekly', label: 'Biweekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'quarterly', label: 'Quarterly' },
-] as const
-
-type FrequencyType = (typeof FREQUENCY_OPTIONS)[number]['value']
+type FrequencyType = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 
 function FrequencyPicker({ profile }: { profile: UserProfile }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [frequency, setFrequency] = useState<FrequencyType>(
     (profile.feedbackFrequency as FrequencyType) || 'monthly',
   )
+
+  const FREQUENCY_OPTIONS = [
+    { value: 'weekly' as const, label: t('dashboard.weekly') },
+    { value: 'biweekly' as const, label: t('dashboard.biweekly') },
+    { value: 'monthly' as const, label: t('dashboard.monthly') },
+    { value: 'quarterly' as const, label: t('dashboard.quarterly') },
+  ]
 
   useEffect(() => {
     if (profile.feedbackFrequency) {
@@ -283,10 +287,10 @@ function FrequencyPicker({ profile }: { profile: UserProfile }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Clock className="size-4" />
-          Feedback Frequency
+          {t('dashboard.feedbackFrequency')}
         </CardTitle>
         <CardDescription>
-          How often you&apos;d like to receive feedback
+          {t('dashboard.frequencyDesc')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -304,7 +308,7 @@ function FrequencyPicker({ profile }: { profile: UserProfile }) {
             </SelectContent>
           </Select>
           {mutation.isPending && (
-            <span className="text-sm text-muted-foreground">Saving...</span>
+            <span className="text-sm text-muted-foreground">{t('common.saving')}</span>
           )}
         </div>
       </CardContent>
@@ -313,6 +317,8 @@ function FrequencyPicker({ profile }: { profile: UserProfile }) {
 }
 
 export default function DashboardPage() {
+  const { t } = useI18n()
+
   const {
     data: requests,
     isLoading: requestsLoading,
@@ -340,14 +346,14 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Dashboard</h1>
+      <h1 className="text-2xl font-bold">{t('dashboard.title')}</h1>
 
       {/* Next feedback due */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CalendarClock className="size-4" />
-            Next Feedback Due
+            {t('dashboard.nextFeedbackDue')}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -361,24 +367,21 @@ export default function DashboardPage() {
               {(() => {
                 const days = daysUntil(profile.nextFeedbackDueAt)
                 if (days < 0) {
-                  return <Badge variant="destructive">Overdue</Badge>
+                  return <Badge variant="destructive">{t('dashboard.overdue')}</Badge>
                 }
                 if (days <= 3) {
-                  return <Badge variant="secondary">{days}d left</Badge>
+                  return <Badge variant="secondary">{days}{t('dashboard.daysLeft')}</Badge>
                 }
                 return (
                   <span className="text-sm text-muted-foreground">
-                    {days} days from now
+                    {days} {t('dashboard.daysFromNow')}
                   </span>
                 )
               })()}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              No feedback frequency set.{' '}
-              {profile?.feedbackFrequency
-                ? `Current frequency: ${profile.feedbackFrequency}`
-                : 'Set your preferred frequency to get reminders.'}
+              {t('dashboard.noFrequency')}
             </p>
           )}
         </CardContent>
@@ -403,7 +406,7 @@ export default function DashboardPage() {
       <div>
         <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
           <ClipboardList className="size-5" />
-          Pending Feedback Requests
+          {t('dashboard.pendingRequests')}
         </h2>
 
         {requestsLoading ? (
@@ -416,7 +419,7 @@ export default function DashboardPage() {
           <Card>
             <CardContent className="py-8 text-center">
               <p className="text-muted-foreground">
-                No pending feedback requests. You&apos;re all caught up!
+                {t('dashboard.noPending')}
               </p>
             </CardContent>
           </Card>
@@ -436,17 +439,17 @@ export default function DashboardPage() {
                         Due {formatDate(req.dueAt)}
                       </span>
                       {days < 0 && (
-                        <Badge variant="destructive">Overdue</Badge>
+                        <Badge variant="destructive">{t('dashboard.overdue')}</Badge>
                       )}
                       {days >= 0 && days <= 3 && (
-                        <Badge variant="secondary">{days}d left</Badge>
+                        <Badge variant="secondary">{days}{t('dashboard.daysLeft')}</Badge>
                       )}
                     </div>
                     <Button
                       size="sm"
                       render={<Link href={`/respond/${req.token}`} />}
                     >
-                      Respond
+                      {t('dashboard.respond')}
                       <ArrowRight className="ml-1 size-4" />
                     </Button>
                   </CardContent>
@@ -468,8 +471,8 @@ export default function DashboardPage() {
           <CardContent className="py-8 text-center">
             <p className="text-muted-foreground">
               {analyticsError.message.includes('MIN_RESPONSES_NOT_MET')
-                ? 'Not enough responses yet (minimum 3 required)'
-                : 'Unable to load analytics data.'}
+                ? t('dashboard.minResponses')
+                : t('dashboard.loadError')}
             </p>
           </CardContent>
         </Card>
@@ -484,7 +487,7 @@ export default function DashboardPage() {
         <Card>
           <CardContent className="py-8 text-center">
             <p className="text-muted-foreground">
-              No completed feedback cycles yet. Charts will appear once you have feedback data.
+              {t('dashboard.noData')}
             </p>
           </CardContent>
         </Card>

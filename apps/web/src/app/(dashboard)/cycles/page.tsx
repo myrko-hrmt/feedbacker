@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { get } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import {
   Card,
   CardContent,
@@ -32,12 +33,6 @@ const STATUS_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | '
   draft: 'secondary',
   active: 'default',
   closed: 'outline',
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft',
-  active: 'Active',
-  closed: 'Closed',
 }
 
 const TYPE_LABEL: Record<string, string> = {
@@ -75,6 +70,14 @@ function CycleCardSkeleton() {
 }
 
 export default function CyclesPage() {
+  const { t } = useI18n()
+
+  const STATUS_LABEL: Record<string, string> = {
+    draft: t('cycles.status.draft'),
+    active: t('cycles.status.active'),
+    closed: t('cycles.status.closed'),
+  }
+
   const {
     data: cycles,
     isLoading,
@@ -86,10 +89,10 @@ export default function CyclesPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Feedback Cycles</h1>
-        <Button render={<Link href="/dashboard/cycles/new" />}>
+        <h1 className="text-2xl font-bold">{t('cycles.title')}</h1>
+        <Button render={<Link href="/cycles/new" />}>
           <Plus className="mr-1 size-4" />
-          New Cycle
+          {t('cycles.new')}
         </Button>
       </div>
 
@@ -103,20 +106,20 @@ export default function CyclesPage() {
         <Card>
           <CardContent className="py-12 text-center">
             <RefreshCw className="mx-auto mb-3 size-10 text-muted-foreground" />
-            <p className="text-lg font-medium">No cycles yet</p>
+            <p className="text-lg font-medium">{t('cycles.noCycles')}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Create your first feedback cycle to get started.
+              {t('cycles.noCyclesDesc')}
             </p>
-            <Button className="mt-4" render={<Link href="/dashboard/cycles/new" />}>
+            <Button className="mt-4" render={<Link href="/cycles/new" />}>
               <Plus className="mr-1 size-4" />
-              New Cycle
+              {t('cycles.new')}
             </Button>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-4">
           {cycles.map((cycle) => (
-            <Link key={cycle.id} href={`/dashboard/cycles/${cycle.id}`} className="block">
+            <Link key={cycle.id} href={`/cycles/${cycle.id}`} className="block">
               <Card className="transition-colors hover:bg-muted/50">
                 <CardHeader>
                   <div className="flex items-center justify-between">

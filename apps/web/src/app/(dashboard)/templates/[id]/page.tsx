@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { get, put } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -67,33 +68,6 @@ interface QuestionForm {
   options: string[]
 }
 
-const CATEGORIES = [
-  { value: 'performance', label: 'Performance' },
-  { value: 'leadership', label: 'Leadership' },
-  { value: 'peer', label: 'Peer' },
-  { value: 'onboarding', label: 'Onboarding' },
-  { value: 'custom', label: 'Custom' },
-] as const
-
-const QUESTION_TYPES = [
-  { value: 'rating', label: 'Rating (1-5)' },
-  { value: 'text', label: 'Text' },
-  { value: 'single_choice', label: 'Single Choice' },
-  { value: 'multi_choice', label: 'Multiple Choice' },
-  { value: 'scale', label: 'Scale (0-10)' },
-] as const
-
-const DIMENSIONS = [
-  { value: 'communication', label: 'Communication' },
-  { value: 'leadership', label: 'Leadership' },
-  { value: 'technical', label: 'Technical' },
-  { value: 'teamwork', label: 'Teamwork' },
-  { value: 'innovation', label: 'Innovation' },
-  { value: 'accountability', label: 'Accountability' },
-  { value: 'growth', label: 'Growth' },
-  { value: 'custom', label: 'Custom' },
-] as const
-
 function makeQuestionForm(q: Question): QuestionForm {
   const opts = Array.isArray(q.options) ? (q.options as string[]) : []
   return {
@@ -123,6 +97,7 @@ function nextKey() {
 }
 
 export default function TemplateEditorPage() {
+  const { t } = useI18n()
   const params = useParams()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -133,6 +108,33 @@ export default function TemplateEditorPage() {
   const [questionForms, setQuestionForms] = useState<QuestionForm[]>([])
   const [initialized, setInitialized] = useState(false)
   const [removeIdx, setRemoveIdx] = useState<number | null>(null)
+
+  const CATEGORIES = [
+    { value: 'performance', label: t('templates.catPerformance') },
+    { value: 'leadership', label: t('templates.catLeadership') },
+    { value: 'peer', label: t('templates.catPeer') },
+    { value: 'onboarding', label: t('templates.catOnboarding') },
+    { value: 'custom', label: t('templates.catCustom') },
+  ] as const
+
+  const QUESTION_TYPES = [
+    { value: 'rating', label: t('templates.typeRating') },
+    { value: 'text', label: t('templates.typeText') },
+    { value: 'single_choice', label: t('templates.typeSingleChoice') },
+    { value: 'multi_choice', label: t('templates.typeMultiChoice') },
+    { value: 'scale', label: t('templates.typeScale') },
+  ] as const
+
+  const DIMENSIONS = [
+    { value: 'communication', label: t('templates.dimCommunication') },
+    { value: 'leadership', label: t('templates.dimLeadership') },
+    { value: 'technical', label: t('templates.dimTechnical') },
+    { value: 'teamwork', label: t('templates.dimTeamwork') },
+    { value: 'innovation', label: t('templates.dimInnovation') },
+    { value: 'accountability', label: t('templates.dimAccountability') },
+    { value: 'growth', label: t('templates.dimGrowth') },
+    { value: 'custom', label: t('templates.dimCustom') },
+  ] as const
 
   const { data: template, isLoading } = useQuery({
     queryKey: ['templates', templateId],
@@ -273,10 +275,10 @@ export default function TemplateEditorPage() {
   if (!template) {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
-        <h1 className="text-2xl font-bold">Template not found</h1>
-        <Button variant="outline" render={<Link href="/dashboard/templates" />}>
+        <h1 className="text-2xl font-bold">{t('templates.notFound')}</h1>
+        <Button variant="outline" render={<Link href="/templates" />}>
           <ArrowLeft className="mr-1 size-4" />
-          Back to Templates
+          {t('templates.backToTemplates')}
         </Button>
       </div>
     )
@@ -287,11 +289,11 @@ export default function TemplateEditorPage() {
       <div className="mx-auto max-w-2xl space-y-6">
         <h1 className="text-2xl font-bold">{template.name}</h1>
         <p className="text-muted-foreground">
-          Global templates cannot be edited. Clone it to create an editable copy.
+          {t('templates.globalReadonly')}
         </p>
-        <Button variant="outline" render={<Link href="/dashboard/templates" />}>
+        <Button variant="outline" render={<Link href="/templates" />}>
           <ArrowLeft className="mr-1 size-4" />
-          Back to Templates
+          {t('templates.backToTemplates')}
         </Button>
       </div>
     )
@@ -300,26 +302,26 @@ export default function TemplateEditorPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Edit Template</h1>
+        <h1 className="text-2xl font-bold">{t('templates.editTitle')}</h1>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Template Details</CardTitle>
-          <CardDescription>Update the template name and category.</CardDescription>
+          <CardTitle>{t('templates.detailsTitle')}</CardTitle>
+          <CardDescription>{t('templates.editDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tpl-name">Name</Label>
+            <Label htmlFor="tpl-name">{t('common.name')}</Label>
             <Input
               id="tpl-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Template name"
+              placeholder={t('templates.namePlaceholder')}
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label>Category</Label>
+            <Label>{t('templates.selectCategory')}</Label>
             <Select
               value={category}
               onValueChange={(val) => {
@@ -327,7 +329,7 @@ export default function TemplateEditorPage() {
               }}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select category" />
+                <SelectValue placeholder={t('templates.selectCategory')} />
               </SelectTrigger>
               <SelectContent>
                 {CATEGORIES.map((c) => (
@@ -343,18 +345,18 @@ export default function TemplateEditorPage() {
 
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">
-          Questions ({questionForms.length})
+          {t('templates.questions')} ({questionForms.length})
         </h2>
         <Button variant="outline" size="sm" onClick={addQuestion}>
           <Plus className="mr-1 size-4" />
-          Add Question
+          {t('templates.addQuestion')}
         </Button>
       </div>
 
       {questionForms.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
-            No questions yet. Click &quot;Add Question&quot; to get started.
+            {t('templates.noQuestions')}
           </CardContent>
         </Card>
       ) : (
@@ -363,7 +365,7 @@ export default function TemplateEditorPage() {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm font-medium">
-                  Question {idx + 1}
+                  {t('templates.questionText')} {idx + 1}
                 </CardTitle>
                 <Button
                   variant="ghost"
@@ -376,19 +378,19 @@ export default function TemplateEditorPage() {
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
-                <Label>Question Text</Label>
+                <Label>{t('templates.questionText')}</Label>
                 <Input
                   value={q.text}
                   onChange={(e) =>
                     updateQuestion(idx, { text: e.target.value })
                   }
-                  placeholder="Enter your question..."
+                  placeholder={t('templates.questionPlaceholder')}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label>Type</Label>
+                  <Label>{t('common.type')}</Label>
                   <Select
                     value={q.type}
                     onValueChange={(val) => {
@@ -411,7 +413,7 @@ export default function TemplateEditorPage() {
                   </Select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label>Dimension</Label>
+                  <Label>{t('templates.dimension')}</Label>
                   <Select
                     value={q.dimension}
                     onValueChange={(val) => {
@@ -441,13 +443,13 @@ export default function TemplateEditorPage() {
                   }
                 />
                 <Label htmlFor={`required-${q.key}`} className="text-sm">
-                  Required
+                  {t('common.required')}
                 </Label>
               </div>
 
               {(q.type === 'single_choice' || q.type === 'multi_choice') && (
                 <div className="flex flex-col gap-2">
-                  <Label>Options</Label>
+                  <Label>{t('common.options')}</Label>
                   {q.options.map((opt, oIdx) => (
                     <div key={oIdx} className="flex items-center gap-2">
                       <Input
@@ -474,7 +476,7 @@ export default function TemplateEditorPage() {
                     onClick={() => addOption(idx)}
                   >
                     <Plus className="mr-1 size-3" />
-                    Add Option
+                    {t('templates.addOption')}
                   </Button>
                 </div>
               )}
@@ -486,16 +488,16 @@ export default function TemplateEditorPage() {
       <div className="flex justify-between">
         <Button
           variant="outline"
-          render={<Link href="/dashboard/templates" />}
+          render={<Link href="/templates" />}
         >
           <ArrowLeft className="mr-1 size-4" />
-          Back
+          {t('common.back')}
         </Button>
         <Button
           onClick={handleSave}
           disabled={saveMutation.isPending}
         >
-          {saveMutation.isPending ? 'Saving...' : 'Save Template'}
+          {saveMutation.isPending ? t('common.saving') : t('templates.saveTemplate')}
         </Button>
       </div>
 
@@ -507,17 +509,17 @@ export default function TemplateEditorPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove Question</DialogTitle>
+            <DialogTitle>{t('templates.removeQuestion')}</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove this question?
+              {t('templates.removeQuestionDesc')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRemoveIdx(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button variant="destructive" onClick={removeQuestion}>
-              Remove
+              {t('templates.remove')}
             </Button>
           </DialogFooter>
         </DialogContent>

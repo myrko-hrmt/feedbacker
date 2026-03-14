@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { authClient } from '@/lib/auth-client'
@@ -16,9 +16,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { useI18n } from '@/lib/i18n'
 
 export default function SignUpPage() {
+  const { t } = useI18n()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const inviteToken = searchParams.get('invite')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -37,8 +41,8 @@ export default function SignUpPage() {
         toast.error(result.error.message ?? 'Sign up failed')
         return
       }
-      toast.success('Account created successfully')
-      router.push('/dashboard')
+      toast.success(t('auth.accountCreated'))
+      router.push(inviteToken ? `/invite/${inviteToken}` : '/onboarding')
     } catch {
       toast.error('An unexpected error occurred')
     } finally {
@@ -50,17 +54,17 @@ export default function SignUpPage() {
     <div className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">Create Account</CardTitle>
-          <CardDescription>Sign up to start collecting feedback</CardDescription>
+          <CardTitle className="text-xl">{t('auth.signUpTitle')}</CardTitle>
+          <CardDescription>{t('auth.signUpDesc')}</CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="name">Name</Label>
+              <Label htmlFor="name">{t('auth.name')}</Label>
               <Input
                 id="name"
                 type="text"
-                placeholder="Your full name"
+                placeholder={t('auth.namePlaceholder')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -68,11 +72,11 @@ export default function SignUpPage() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">{t('auth.email')}</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="you@company.com"
+                placeholder={t('auth.emailPlaceholder')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -80,11 +84,11 @@ export default function SignUpPage() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">{t('auth.password')}</Label>
               <Input
                 id="password"
                 type="password"
-                placeholder="Create a password"
+                placeholder={t('auth.createPasswordPlaceholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -95,12 +99,12 @@ export default function SignUpPage() {
           </CardContent>
           <CardFooter className="flex flex-col gap-3">
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Creating account...' : 'Sign Up'}
+              {loading ? t('auth.creatingAccount') : t('auth.signUp')}
             </Button>
             <p className="text-center text-sm text-muted-foreground">
-              Already have an account?{' '}
+              {t('auth.hasAccount')}{' '}
               <Link href="/sign-in" className="text-primary underline underline-offset-4">
-                Sign in
+                {t('auth.signIn')}
               </Link>
             </p>
           </CardFooter>

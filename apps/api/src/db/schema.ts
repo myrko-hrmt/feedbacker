@@ -22,7 +22,7 @@ export const usersSync = neonAuth.table('users_sync', {
   updatedAt: timestamp('updated_at'),
 })
 
-export const organizations = neonAuth.table('organizations', {
+export const neonOrganizations = neonAuth.table('organizations', {
   id: uuid('id').primaryKey(),
   name: text('name'),
   slug: text('slug'),
@@ -32,12 +32,88 @@ export const organizations = neonAuth.table('organizations', {
   updatedAt: timestamp('updated_at'),
 })
 
-export const members = neonAuth.table('members', {
+export const neonMembers = neonAuth.table('members', {
   id: uuid('id').primaryKey(),
   userId: uuid('user_id').notNull(),
   organizationId: uuid('organization_id').notNull(),
   role: text('role').notNull(),
   createdAt: timestamp('created_at'),
+})
+
+// Better Auth tables (text IDs, not UUID)
+export const user = pgTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
+export const session = pgTable('session', {
+  id: text('id').primaryKey(),
+  expiresAt: timestamp('expires_at').notNull(),
+  token: text('token').notNull().unique(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  userId: text('user_id').notNull().references(() => user.id),
+  activeOrganizationId: text('active_organization_id'),
+})
+
+export const account = pgTable('account', {
+  id: text('id').primaryKey(),
+  accountId: text('account_id').notNull(),
+  providerId: text('provider_id').notNull(),
+  userId: text('user_id').notNull().references(() => user.id),
+  accessToken: text('access_token'),
+  refreshToken: text('refresh_token'),
+  idToken: text('id_token'),
+  accessTokenExpiresAt: timestamp('access_token_expires_at'),
+  refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
+export const verification = pgTable('verification', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+})
+
+export const organization = pgTable('organization', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').unique(),
+  logo: text('logo'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  metadata: text('metadata'),
+})
+
+export const member = pgTable('member', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
+  userId: text('user_id').notNull().references(() => user.id),
+  role: text('role').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const invitation = pgTable('invitation', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
+  email: text('email').notNull(),
+  role: text('role'),
+  status: text('status').notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  inviterId: text('inviter_id').notNull().references(() => user.id),
 })
 
 // Enums
@@ -89,12 +165,12 @@ export const templateCategoryEnum = pgEnum('template_category', [
   'custom',
 ])
 
-// Tables
+// App tables — use text IDs to match Better Auth
 export const userProfiles = pgTable('user_profiles', {
-  id: uuid('id').primaryKey().references(() => usersSync.id),
-  organizationId: uuid('organization_id').notNull(),
+  id: text('id').primaryKey().references(() => user.id),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
   role: userRoleEnum('role').notNull().default('member'),
-  managerId: uuid('manager_id').references((): any => userProfiles.id),
+  managerId: text('manager_id').references((): any => userProfiles.id),
   feedbackFrequency: feedbackFrequencyEnum('feedback_frequency').default('monthly'),
   feedbackFrequencyDays: integer('feedback_frequency_days'),
   nextFeedbackDueAt: timestamp('next_feedback_due_at'),
@@ -103,27 +179,27 @@ export const userProfiles = pgTable('user_profiles', {
 
 export const feedbackCycles = pgTable('feedback_cycles', {
   id: uuid('id').primaryKey().defaultRandom(),
-  organizationId: uuid('organization_id').notNull(),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
   name: text('name').notNull(),
   type: cycleTypeEnum('type').notNull(),
   startsAt: timestamp('starts_at').notNull(),
   endsAt: timestamp('ends_at').notNull(),
   status: cycleStatusEnum('status').notNull().default('draft'),
   templateId: uuid('template_id').references(() => templates.id),
-  createdBy: uuid('created_by').references(() => usersSync.id),
+  createdBy: text('created_by').references(() => user.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
 export const feedbackRequests = pgTable('feedback_requests', {
   id: uuid('id').primaryKey().defaultRandom(),
-  organizationId: uuid('organization_id').notNull(),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
   cycleId: uuid('cycle_id')
     .notNull()
     .references(() => feedbackCycles.id),
-  revieweeId: uuid('reviewee_id')
+  revieweeId: text('reviewee_id')
     .notNull()
-    .references(() => usersSync.id),
-  reviewerId: uuid('reviewer_id').references(() => usersSync.id),
+    .references(() => user.id),
+  reviewerId: text('reviewer_id').references(() => user.id),
   token: uuid('token').notNull().unique().defaultRandom(),
   feedbackType: feedbackTypeEnum('feedback_type').notNull(),
   isAnonymous: boolean('is_anonymous').notNull().default(false),
@@ -135,11 +211,11 @@ export const feedbackRequests = pgTable('feedback_requests', {
 
 export const feedbackResponses = pgTable('feedback_responses', {
   id: uuid('id').primaryKey().defaultRandom(),
-  organizationId: uuid('organization_id').notNull(),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
   requestId: uuid('request_id')
     .notNull()
     .references(() => feedbackRequests.id),
-  reviewerId: uuid('reviewer_id').references(() => usersSync.id),
+  reviewerId: text('reviewer_id').references(() => user.id),
   submittedAt: timestamp('submitted_at').defaultNow().notNull(),
 })
 
@@ -158,11 +234,11 @@ export const questionResponses = pgTable('question_responses', {
 
 export const templates = pgTable('templates', {
   id: uuid('id').primaryKey().defaultRandom(),
-  organizationId: uuid('organization_id').notNull(),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
   name: text('name').notNull(),
   category: templateCategoryEnum('category').notNull(),
   isGlobal: boolean('is_global').notNull().default(false),
-  createdBy: uuid('created_by').references(() => usersSync.id),
+  createdBy: text('created_by').references(() => user.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
@@ -189,7 +265,7 @@ export const subscriptionStatusEnum = pgEnum('subscription_status', [
 
 export const organizationSubscriptions = pgTable('organization_subscriptions', {
   id: uuid('id').primaryKey().defaultRandom(),
-  organizationId: uuid('organization_id').notNull().unique(),
+  organizationId: text('organization_id').notNull().unique().references(() => organization.id),
   plan: planEnum('plan').notNull().default('free'),
   status: subscriptionStatusEnum('status').notNull().default('active'),
   stripeCustomerId: text('stripe_customer_id'),
@@ -199,12 +275,24 @@ export const organizationSubscriptions = pgTable('organization_subscriptions', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+export const organizationInvites = pgTable('organization_invites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: text('organization_id').notNull().references(() => organization.id),
+  token: text('token').notNull().unique(),
+  role: userRoleEnum('role').notNull().default('member'),
+  createdBy: text('created_by').notNull().references(() => user.id),
+  expiresAt: timestamp('expires_at').notNull(),
+  maxUses: integer('max_uses'),
+  useCount: integer('use_count').notNull().default(0),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
 export const comparisonSnapshots = pgTable('comparison_snapshots', {
   id: uuid('id').primaryKey().defaultRandom(),
-  organizationId: uuid('organization_id').notNull(),
-  userId: uuid('user_id')
+  organizationId: text('organization_id').notNull().references(() => organization.id),
+  userId: text('user_id')
     .notNull()
-    .references(() => usersSync.id),
+    .references(() => user.id),
   name: text('name').notNull(),
   selectedCycleIds: jsonb('selected_cycle_ids').notNull(),
   config: jsonb('config'),

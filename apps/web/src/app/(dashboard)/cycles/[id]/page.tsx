@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { get, patch } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -53,12 +54,6 @@ const STATUS_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | '
   closed: 'outline',
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft',
-  active: 'Active',
-  closed: 'Closed',
-}
-
 const TYPE_LABEL: Record<string, string> = {
   '360': '360°',
   peer: 'Peer',
@@ -90,11 +85,18 @@ function DetailSkeleton() {
 }
 
 export default function CycleDetailPage() {
+  const { t } = useI18n()
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const queryClient = useQueryClient()
   const [activateOpen, setActivateOpen] = useState(false)
   const [closeOpen, setCloseOpen] = useState(false)
+
+  const STATUS_LABEL: Record<string, string> = {
+    draft: t('cycles.status.draft'),
+    active: t('cycles.status.active'),
+    closed: t('cycles.status.closed'),
+  }
 
   const { data: cycle, isLoading } = useQuery({
     queryKey: ['cycles', params.id],
@@ -132,9 +134,9 @@ export default function CycleDetailPage() {
   if (!cycle) {
     return (
       <div className="text-center py-12">
-        <p className="text-lg font-medium">Cycle not found</p>
-        <Button className="mt-4" variant="outline" render={<Link href="/dashboard/cycles" />}>
-          Back to Cycles
+        <p className="text-lg font-medium">{t('cycles.notFound')}</p>
+        <Button className="mt-4" variant="outline" render={<Link href="/cycles" />}>
+          {t('cycles.backToCycles')}
         </Button>
       </div>
     )
@@ -147,7 +149,7 @@ export default function CycleDetailPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" render={<Link href="/dashboard/cycles" />}>
+        <Button variant="ghost" size="icon" render={<Link href="/cycles" />}>
           <ArrowLeft className="size-4" />
         </Button>
         <div className="flex-1">
@@ -167,24 +169,24 @@ export default function CycleDetailPage() {
             <Dialog open={activateOpen} onOpenChange={setActivateOpen}>
               <DialogTrigger render={<Button />}>
                 <Play className="mr-1 size-4" />
-                Activate
+                {t('cycles.activate')}
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Activate Cycle</DialogTitle>
+                  <DialogTitle>{t('cycles.activateTitle')}</DialogTitle>
                   <DialogDescription>
-                    This will generate feedback requests for all participants and notify reviewers. This action cannot be undone.
+                    {t('cycles.activateDesc')}
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                   <DialogClose render={<Button variant="outline" />}>
-                    Cancel
+                    {t('common.cancel')}
                   </DialogClose>
                   <Button
                     onClick={() => activateMutation.mutate()}
                     disabled={activateMutation.isPending}
                   >
-                    {activateMutation.isPending ? 'Activating...' : 'Confirm Activate'}
+                    {activateMutation.isPending ? t('cycles.activating') : t('cycles.confirmActivate')}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -194,25 +196,25 @@ export default function CycleDetailPage() {
             <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
               <DialogTrigger render={<Button variant="destructive" />}>
                 <Square className="mr-1 size-4" />
-                Close
+                {t('cycles.close')}
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Close Cycle</DialogTitle>
+                  <DialogTitle>{t('cycles.closeTitle')}</DialogTitle>
                   <DialogDescription>
-                    This will expire all pending requests and make analytics available. This action cannot be undone.
+                    {t('cycles.closeDesc')}
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                   <DialogClose render={<Button variant="outline" />}>
-                    Cancel
+                    {t('common.cancel')}
                   </DialogClose>
                   <Button
                     variant="destructive"
                     onClick={() => closeMutation.mutate()}
                     disabled={closeMutation.isPending}
                   >
-                    {closeMutation.isPending ? 'Closing...' : 'Confirm Close'}
+                    {closeMutation.isPending ? t('cycles.closing') : t('cycles.confirmClose')}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -226,7 +228,7 @@ export default function CycleDetailPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <Users className="size-4" />
-              Total Requests
+              {t('cycles.totalRequests')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -237,7 +239,7 @@ export default function CycleDetailPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <CheckCircle className="size-4" />
-              Completed
+              {t('cycles.completed')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -248,7 +250,7 @@ export default function CycleDetailPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <Clock className="size-4" />
-              Pending
+              {t('cycles.pending')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -259,7 +261,7 @@ export default function CycleDetailPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
               <AlertTriangle className="size-4" />
-              Expired
+              {t('cycles.expired')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -270,9 +272,12 @@ export default function CycleDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Completion Progress</CardTitle>
+          <CardTitle>{t('cycles.completionProgress')}</CardTitle>
           <CardDescription>
-            {cycle.requestCounts.completed} of {cycle.requestCounts.total} requests completed ({completionPercent}%)
+            {t('cycles.completionOf')
+              .replace('{completed}', String(cycle.requestCounts.completed))
+              .replace('{total}', String(cycle.requestCounts.total))
+              .replace('{percent}', String(completionPercent))}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -282,28 +287,28 @@ export default function CycleDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Details</CardTitle>
+          <CardTitle>{t('common.details')}</CardTitle>
         </CardHeader>
         <CardContent>
           <dl className="grid gap-3 sm:grid-cols-2">
             <div>
-              <dt className="text-sm text-muted-foreground">Type</dt>
+              <dt className="text-sm text-muted-foreground">{t('common.type')}</dt>
               <dd className="font-medium">{TYPE_LABEL[cycle.type] ?? cycle.type}</dd>
             </div>
             <div>
-              <dt className="text-sm text-muted-foreground">Status</dt>
+              <dt className="text-sm text-muted-foreground">{t('common.status')}</dt>
               <dd className="font-medium">{STATUS_LABEL[cycle.status] ?? cycle.status}</dd>
             </div>
             <div>
-              <dt className="text-sm text-muted-foreground">Start Date</dt>
+              <dt className="text-sm text-muted-foreground">{t('cycles.startDate')}</dt>
               <dd className="font-medium">{formatDate(cycle.startsAt)}</dd>
             </div>
             <div>
-              <dt className="text-sm text-muted-foreground">End Date</dt>
+              <dt className="text-sm text-muted-foreground">{t('cycles.endDate')}</dt>
               <dd className="font-medium">{formatDate(cycle.endsAt)}</dd>
             </div>
             <div>
-              <dt className="text-sm text-muted-foreground">Created</dt>
+              <dt className="text-sm text-muted-foreground">{t('cycles.created')}</dt>
               <dd className="font-medium">{formatDate(cycle.createdAt)}</dd>
             </div>
           </dl>

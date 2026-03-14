@@ -1,8 +1,22 @@
 import { db } from './index'
-import { templates, questions } from './schema'
+import { templates, questions, organization } from './schema'
 import { eq } from 'drizzle-orm'
 
 const SYSTEM_ORG_ID = '00000000-0000-0000-0000-000000000000'
+
+/** Ensure the system org row exists so global templates can reference it via FK. */
+export async function ensureSystemOrg() {
+  await db
+    .insert(organization)
+    .values({
+      id: SYSTEM_ORG_ID,
+      name: 'System',
+      slug: '_system',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .onConflictDoNothing()
+}
 
 const globalTemplates = [
   {
@@ -62,6 +76,8 @@ const globalTemplates = [
 ]
 
 export async function seedGlobalTemplates() {
+  await ensureSystemOrg()
+
   for (const tmpl of globalTemplates) {
     // Check if already seeded by name + isGlobal
     const [existing] = await db

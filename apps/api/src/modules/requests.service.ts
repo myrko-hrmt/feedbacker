@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { eq, and, inArray } from 'drizzle-orm'
 import { db } from '../db'
-import { feedbackRequests, feedbackCycles, usersSync } from '../db/schema'
+import { feedbackRequests, feedbackCycles, user as userTable } from '../db/schema'
 
 @Injectable()
 export class RequestsService {
@@ -16,12 +16,12 @@ export class RequestsService {
         isAnonymous: feedbackRequests.isAnonymous,
         status: feedbackRequests.status,
         dueAt: feedbackRequests.dueAt,
-        revieweeName: usersSync.name,
-        revieweeEmail: usersSync.email,
+        revieweeName: userTable.name,
+        revieweeEmail: userTable.email,
         cycleName: feedbackCycles.name,
       })
       .from(feedbackRequests)
-      .innerJoin(usersSync, eq(feedbackRequests.revieweeId, usersSync.id))
+      .innerJoin(userTable, eq(feedbackRequests.revieweeId, userTable.id))
       .innerJoin(
         feedbackCycles,
         eq(feedbackRequests.cycleId, feedbackCycles.id),
@@ -49,12 +49,12 @@ export class RequestsService {
         status: feedbackRequests.status,
         dueAt: feedbackRequests.dueAt,
         completedAt: feedbackRequests.completedAt,
-        revieweeName: usersSync.name,
-        revieweeEmail: usersSync.email,
+        revieweeName: userTable.name,
+        revieweeEmail: userTable.email,
         cycleName: feedbackCycles.name,
       })
       .from(feedbackRequests)
-      .innerJoin(usersSync, eq(feedbackRequests.revieweeId, usersSync.id))
+      .innerJoin(userTable, eq(feedbackRequests.revieweeId, userTable.id))
       .innerJoin(
         feedbackCycles,
         eq(feedbackRequests.cycleId, feedbackCycles.id),

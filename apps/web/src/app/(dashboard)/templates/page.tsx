@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { get, post, del } from '@/lib/api-client'
+import { useI18n } from '@/lib/i18n'
 import {
   Card,
   CardContent,
@@ -37,14 +38,6 @@ interface Template {
   createdAt: string
 }
 
-const CATEGORY_LABEL: Record<string, string> = {
-  performance: 'Performance',
-  leadership: 'Leadership',
-  peer: 'Peer',
-  onboarding: 'Onboarding',
-  custom: 'Custom',
-}
-
 const CATEGORY_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
   performance: 'default',
   leadership: 'secondary',
@@ -71,9 +64,18 @@ function TemplateCardSkeleton() {
 }
 
 export default function TemplatesPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+
+  const CATEGORY_LABEL: Record<string, string> = {
+    performance: t('templates.catPerformance'),
+    leadership: t('templates.catLeadership'),
+    peer: t('templates.catPeer'),
+    onboarding: t('templates.catOnboarding'),
+    custom: t('templates.catCustom'),
+  }
 
   const { data: templates, isLoading } = useQuery({
     queryKey: ['templates'],
@@ -110,10 +112,10 @@ export default function TemplatesPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Templates</h1>
-        <Button render={<Link href="/dashboard/templates/new" />}>
+        <h1 className="text-2xl font-bold">{t('templates.title')}</h1>
+        <Button render={<Link href="/templates/new" />}>
           <Plus className="mr-1 size-4" />
-          Create Template
+          {t('templates.create')}
         </Button>
       </div>
 
@@ -127,9 +129,9 @@ export default function TemplatesPage() {
         <Card>
           <CardContent className="py-12 text-center">
             <FileText className="mx-auto mb-3 size-10 text-muted-foreground" />
-            <p className="text-lg font-medium">No templates yet</p>
+            <p className="text-lg font-medium">{t('templates.noTemplates')}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Create a template or clone a global one to get started.
+              {t('templates.noTemplatesDesc')}
             </p>
           </CardContent>
         </Card>
@@ -139,7 +141,7 @@ export default function TemplatesPage() {
             <div className="space-y-4">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <Globe className="size-5" />
-                Global Templates
+                {t('templates.global')}
               </h2>
               <div className="grid gap-4 md:grid-cols-2">
                 {globalTemplates.map((template) => (
@@ -153,7 +155,7 @@ export default function TemplatesPage() {
                       </div>
                       <CardDescription className="flex items-center gap-1">
                         <Globe className="size-3" />
-                        Global template
+                        {t('templates.globalLabel')}
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -164,7 +166,7 @@ export default function TemplatesPage() {
                         disabled={cloneMutation.isPending}
                       >
                         <Copy className="mr-1 size-4" />
-                        Clone
+                        {t('templates.clone')}
                       </Button>
                     </CardContent>
                   </Card>
@@ -177,7 +179,7 @@ export default function TemplatesPage() {
             <div className="space-y-4">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <Building2 className="size-5" />
-                Organization Templates
+                {t('templates.organization')}
               </h2>
               <div className="grid gap-4 md:grid-cols-2">
                 {orgTemplates.map((template) => (
@@ -189,16 +191,16 @@ export default function TemplatesPage() {
                           {CATEGORY_LABEL[template.category] ?? template.category}
                         </Badge>
                       </div>
-                      <CardDescription>Organization template</CardDescription>
+                      <CardDescription>{t('templates.orgLabel')}</CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div className="flex items-center gap-2">
                         <Button
                           variant="outline"
                           size="sm"
-                          render={<Link href={`/dashboard/templates/${template.id}`} />}
+                          render={<Link href={`/templates/${template.id}`} />}
                         >
-                          Edit
+                          {t('common.edit')}
                         </Button>
                         <Button
                           variant="outline"
@@ -209,7 +211,7 @@ export default function TemplatesPage() {
                           }}
                         >
                           <Trash2 className="mr-1 size-4" />
-                          Delete
+                          {t('common.delete')}
                         </Button>
                       </div>
                     </CardContent>
@@ -224,21 +226,21 @@ export default function TemplatesPage() {
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Template</DialogTitle>
+            <DialogTitle>{t('templates.deleteTitle')}</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete this template? This action cannot be undone.
+              {t('templates.deleteDesc')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              Cancel
+              {t('common.cancel')}
             </DialogClose>
             <Button
               variant="destructive"
               onClick={() => deleteId && deleteMutation.mutate(deleteId)}
               disabled={deleteMutation.isPending}
             >
-              Delete
+              {t('common.delete')}
             </Button>
           </DialogFooter>
         </DialogContent>

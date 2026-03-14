@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common'
 import { eq, and } from 'drizzle-orm'
 import { db } from '../db'
-import { userProfiles, usersSync } from '../db/schema'
+import { userProfiles, user as userTable, member } from '../db/schema'
 import type { UpdateFrequencyInput } from '@feedbackloop/zod-schemas'
 import { BillingService } from './billing.service'
 
@@ -24,12 +24,12 @@ export class UsersService {
         feedbackFrequencyDays: userProfiles.feedbackFrequencyDays,
         nextFeedbackDueAt: userProfiles.nextFeedbackDueAt,
         createdAt: userProfiles.createdAt,
-        email: usersSync.email,
-        name: usersSync.name,
-        image: usersSync.image,
+        email: userTable.email,
+        name: userTable.name,
+        image: userTable.image,
       })
       .from(userProfiles)
-      .innerJoin(usersSync, eq(userProfiles.id, usersSync.id))
+      .innerJoin(userTable, eq(userProfiles.id, userTable.id))
       .where(
         and(
           eq(userProfiles.id, userId),
@@ -44,10 +44,28 @@ export class UsersService {
     // Check user limit before creating new profile
     await this.billingService.checkUserLimit(organizationId)
 
+    // Check Better Auth member table for the user's role in this org
+    // If they're owner/admin there, create profile with admin role
+    const [memberRecord] = await db
+      .select({ role: member.role })
+      .from(member)
+      .where(
+        and(
+          eq(member.userId, userId),
+          eq(member.organizationId, organizationId),
+        ),
+      )
+
+    const profileRole =
+      memberRecord?.role === 'owner' || memberRecord?.role === 'admin'
+        ? ('admin' as const)
+        : ('member' as const)
+
     // Create profile on first access
     await db.insert(userProfiles).values({
       id: userId,
       organizationId,
+      role: profileRole,
     })
 
     const [created] = await db
@@ -60,12 +78,12 @@ export class UsersService {
         feedbackFrequencyDays: userProfiles.feedbackFrequencyDays,
         nextFeedbackDueAt: userProfiles.nextFeedbackDueAt,
         createdAt: userProfiles.createdAt,
-        email: usersSync.email,
-        name: usersSync.name,
-        image: usersSync.image,
+        email: userTable.email,
+        name: userTable.name,
+        image: userTable.image,
       })
       .from(userProfiles)
-      .innerJoin(usersSync, eq(userProfiles.id, usersSync.id))
+      .innerJoin(userTable, eq(userProfiles.id, userTable.id))
       .where(
         and(
           eq(userProfiles.id, userId),
@@ -95,12 +113,12 @@ export class UsersService {
         feedbackFrequencyDays: userProfiles.feedbackFrequencyDays,
         nextFeedbackDueAt: userProfiles.nextFeedbackDueAt,
         createdAt: userProfiles.createdAt,
-        email: usersSync.email,
-        name: usersSync.name,
-        image: usersSync.image,
+        email: userTable.email,
+        name: userTable.name,
+        image: userTable.image,
       })
       .from(userProfiles)
-      .innerJoin(usersSync, eq(userProfiles.id, usersSync.id))
+      .innerJoin(userTable, eq(userProfiles.id, userTable.id))
       .where(
         callerRole === 'manager'
           ? and(

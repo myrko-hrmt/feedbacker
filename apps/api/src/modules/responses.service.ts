@@ -11,7 +11,7 @@ import {
   feedbackCycles,
   feedbackResponses,
   questionResponses,
-  usersSync,
+  user as userTable,
   questions,
 } from '../db/schema'
 import type { SubmitResponseInput } from '@feedbackloop/zod-schemas'
@@ -31,13 +31,13 @@ export class ResponsesService {
         isAnonymous: feedbackRequests.isAnonymous,
         status: feedbackRequests.status,
         dueAt: feedbackRequests.dueAt,
-        revieweeName: usersSync.name,
+        revieweeName: userTable.name,
         cycleName: feedbackCycles.name,
         cycleStatus: feedbackCycles.status,
         templateId: feedbackCycles.templateId,
       })
       .from(feedbackRequests)
-      .innerJoin(usersSync, eq(feedbackRequests.revieweeId, usersSync.id))
+      .innerJoin(userTable, eq(feedbackRequests.revieweeId, userTable.id))
       .innerJoin(
         feedbackCycles,
         eq(feedbackRequests.cycleId, feedbackCycles.id),
